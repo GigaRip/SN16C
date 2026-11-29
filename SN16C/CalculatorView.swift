@@ -16,6 +16,7 @@ enum Metrics {
     static let frameWidth: CGFloat = 3
     static let lcdWidth: CGFloat = 400
     static let nameplateHeight: CGFloat = 13
+    static let bendHeight: CGFloat = 11
 }
 
 enum Palette {
@@ -47,11 +48,15 @@ struct CalculatorView: View {
             keyboardPanel
         }
         .padding(.horizontal, Metrics.bodyMargin)
-        .padding(.top, 10)
         .padding(.bottom, 20)
         .background(
             RoundedRectangle(cornerRadius: 12)
                 .fill(Palette.body)
+                // The case's top edge bends away, catching a little more light on the end caps.
+                .overlay(alignment: .top) {
+                    Color.white.opacity(0.07).frame(height: Metrics.bendHeight)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay(
                     RoundedRectangle(cornerRadius: 12)
                         .strokeBorder(
@@ -60,6 +65,9 @@ struct CalculatorView: View {
                                 startPoint: .top, endPoint: .bottom),
                             lineWidth: 1))
         )
+        // With no title bar, the case itself is the drag handle. Keys still take their own clicks.
+        .gesture(WindowDragGesture())
+        .allowsWindowActivationEvents(true)
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
@@ -75,17 +83,27 @@ struct CalculatorView: View {
 
     private var bezel: some View {
         HStack(alignment: .top, spacing: 0) {
-            Spacer().frame(width: 100)
+            Spacer().frame(width: 89)
             lcdWindow
-                .padding(.vertical, 24)
+                .padding(.top, 26 + Metrics.bendHeight)
+                .padding(.bottom, 26)
             Spacer()
             Badge()
-                .padding(.top, 20)
+                .padding(.top, 20 + Metrics.bendHeight)
                 .padding(.trailing, 16)
         }
         .frame(maxWidth: .infinity)
         .background(BrushedMetal())
-        .overlay(alignment: .top) { Color.white.opacity(0.55).frame(height: 1) }
+        // The metal runs to the top of the case and folds back along a crease.
+        .overlay(alignment: .top) {
+            VStack(spacing: 0) {
+                LinearGradient(
+                    colors: [.black.opacity(0.16), .black.opacity(0.07)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Metrics.bendHeight - 1)
+                Color.black.opacity(0.22).frame(height: 0.5)
+                Color.white.opacity(0.55).frame(height: 1)
+            }
+        }
         .overlay(alignment: .bottom) { Color.black.opacity(0.45).frame(height: 1.5) }
     }
 
@@ -103,16 +121,18 @@ struct CalculatorView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 3))
             .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black.opacity(0.45), lineWidth: 1))
-            .padding(7)
+            .padding(.horizontal, 18)
+            .padding(.top, 4)
+            .padding(.bottom, 5)
             .background(
-                RoundedRectangle(cornerRadius: 9)
+                RoundedRectangle(cornerRadius: 7)
                     .fill(
                         LinearGradient(
                             colors: [Color(white: 0.52), Color(white: 0.78), Color(white: 0.95)],
                             startPoint: .top, endPoint: .bottom))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 9)
+                RoundedRectangle(cornerRadius: 7)
                     .strokeBorder(
                         LinearGradient(
                             colors: [Color(white: 0.36), Color(white: 1.0)],
@@ -162,7 +182,7 @@ struct CalculatorView: View {
     private var nameplate: some View {
         HStack(spacing: 0) {
             Rectangle().fill(Palette.silver).frame(width: 26)
-            Text("S N \u{2022} 1 6 C")
+            Text("S O F T W A R E \u{2022} N E R D")
                 .font(.custom("HelveticaNeue", size: 12.5))
                 .kerning(7)
                 .foregroundStyle(Palette.silverText)
