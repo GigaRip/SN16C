@@ -66,13 +66,29 @@ struct CalculatorView: View {
                                 startPoint: .top, endPoint: .bottom),
                             lineWidth: 1))
         )
-        // With no title bar, the case itself is the drag handle. Keys still take their own clicks.
+        // With no title bar, the window controls live in a right-click menu on the case.
+        .contextMenu {
+            Button("About SN-16C") {
+                NSApp.activate()
+                NSApp.orderFrontStandardAboutPanel(nil)
+            }
+            Button("Hide SN-16C") { NSApp.hide(nil) }
+            Divider()
+            Button("Quit SN-16C") { NSApp.terminate(nil) }
+        }
+        // The case itself is the drag handle. Keys still take their own clicks.
         .gesture(WindowDragGesture())
         .allowsWindowActivationEvents(true)
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(phases: .down) { press in
+            if press.modifiers.contains(.command) {
+                // There is no window to close separately from the app, so Cmd-W quits.
+                guard press.characters.lowercased() == "w" else { return .ignored }
+                NSApp.terminate(nil)
+                return .handled
+            }
             guard let key = Self.key(for: press) else { return .ignored }
             model.press(key)
             return .handled
