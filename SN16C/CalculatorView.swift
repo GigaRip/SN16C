@@ -11,12 +11,13 @@ enum Metrics {
     static let keyboardHeight = pitchY * 3 + legendHeight + keyHeight
 
     /// Black case visible either side of the bezel and keyboard.
-    static let bodyMargin: CGFloat = 30
+    static let bodyMargin: CGFloat = 16
     static let panelPadding: CGFloat = 24
     static let frameWidth: CGFloat = 3
     static let lcdWidth: CGFloat = 400
     static let nameplateHeight: CGFloat = 13
     static let bendHeight: CGFloat = 11
+    static let bodyBottom: CGFloat = 8
 }
 
 enum Palette {
@@ -48,7 +49,7 @@ struct CalculatorView: View {
             keyboardPanel
         }
         .padding(.horizontal, Metrics.bodyMargin)
-        .padding(.bottom, 20)
+        .padding(.bottom, Metrics.bodyBottom)
         .background(
             RoundedRectangle(cornerRadius: 12)
                 .fill(Palette.body)
