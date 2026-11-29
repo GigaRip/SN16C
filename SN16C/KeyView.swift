@@ -8,14 +8,17 @@ enum Legend {
 
         var fontName: String {
             switch self {
-            case .regular: "HelveticaNeue"
+            // Classic Helvetica has no medium cut, so the gold legends borrow Helvetica Neue's.
+            case .regular: "Helvetica"
             case .medium: "HelveticaNeue-Medium"
-            case .bold: "HelveticaNeue-Bold"
+            case .bold: "Helvetica-Bold"
             }
         }
     }
 
-    static func text(_ markup: String, size: CGFloat, weight: Weight = .regular) -> AttributedString {
+    static func text(
+        _ markup: String, size: CGFloat, weight: Weight = .regular, tracking: CGFloat = 0
+    ) -> AttributedString {
         var result = AttributedString()
         var run = ""
         var style: Character = " "
@@ -35,6 +38,7 @@ enum Legend {
             default:
                 piece.font = .custom(weight.fontName, size: size)
             }
+            piece.kern = tracking
             result += piece
             run = ""
         }
@@ -66,6 +70,7 @@ struct LegendText: View {
     let markup: String
     let size: CGFloat
     var weight: Legend.Weight = .regular
+    var tracking: CGFloat = 0
 
     private enum Piece {
         case text(String)
@@ -113,7 +118,7 @@ struct LegendText: View {
             ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
                 switch piece {
                 case .text(let text):
-                    Text(Legend.text(text, size: size, weight: weight))
+                    Text(Legend.text(text, size: size, weight: weight, tracking: tracking))
                 case .exchange:
                     ExchangeGlyph()
                         .stroke(.foreground, style: StrokeStyle(lineWidth: size * 0.085, lineJoin: .miter))
@@ -126,7 +131,7 @@ struct LegendText: View {
                         .frame(width: size * 0.50, height: size * 0.72)
                         .padding(.leading, size * 0.08)
                 case .radical(let text):
-                    Text(Legend.text(text, size: size, weight: weight))
+                    Text(Legend.text(text, size: size, weight: weight, tracking: tracking))
                         .padding(.leading, size * 0.50)
                         .padding(.trailing, size * 0.04)
                         .overlay(
@@ -201,7 +206,7 @@ struct KeyCell: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            LegendText(markup: spec.fLabel ?? " ", size: 11.5, weight: .medium)
+            LegendText(markup: spec.fLabel ?? " ", size: 11.5, weight: .medium, tracking: 0.5)
                 .foregroundStyle(Palette.gold)
                 .fixedSize()
                 .frame(width: Metrics.keyWidth, height: Metrics.legendHeight - 4, alignment: .bottom)
@@ -245,6 +250,8 @@ private struct KeyCapStyle: ButtonStyle {
     let spec: KeySpec
 
     private static let frontHeight: CGFloat = 19
+    private static let bevelHeight: CGFloat = 3.15
+    private static let ridgeHeight: CGFloat = 9.8
     private static let cornerRadius: CGFloat = 4.5
     private static let wellMargin: CGFloat = 3.5
 
@@ -285,15 +292,19 @@ private struct KeyCapStyle: ButtonStyle {
     private var cap: some View {
         VStack(spacing: 0) {
             ZStack {
-                LinearGradient(
-                    stops: [
-                        .init(color: colors.bevel, location: 0),
-                        .init(color: colors.bevel, location: 0.09),
-                        .init(color: colors.face, location: 0.14),
-                        .init(color: colors.face, location: 0.72),
-                        .init(color: hasFront ? colors.ridge : colors.face, location: 1),
-                    ],
-                    startPoint: .top, endPoint: .bottom)
+                // The bevel and ridge are fixed heights, so the tall ENTER key gets the same edges.
+                GeometryReader { geometry in
+                    let height = geometry.size.height
+                    LinearGradient(
+                        stops: [
+                            .init(color: colors.bevel, location: 0),
+                            .init(color: colors.bevel, location: Self.bevelHeight / height),
+                            .init(color: colors.face, location: (Self.bevelHeight + 1.75) / height),
+                            .init(color: colors.face, location: 1 - Self.ridgeHeight / height),
+                            .init(color: hasFront ? colors.ridge : colors.face, location: 1),
+                        ],
+                        startPoint: .top, endPoint: .bottom)
+                }
                 mainLegend
             }
             if hasFront {
@@ -301,9 +312,11 @@ private struct KeyCapStyle: ButtonStyle {
                     LinearGradient(
                         colors: [colors.frontTop, colors.frontBottom], startPoint: .top, endPoint: .bottom)
                     if let gLabel = spec.gLabel {
-                        LegendText(markup: gLabel, size: 11, weight: .medium)
+                        LegendText(markup: gLabel, size: 10.5, weight: .bold, tracking: 0.7)
                             .foregroundStyle(Palette.blue)
                             .fixedSize()
+                            // Capitals sit above the middle of their line box.
+                            .offset(y: 1.5)
                     }
                 }
                 .frame(height: Self.frontHeight)
@@ -315,29 +328,32 @@ private struct KeyCapStyle: ButtonStyle {
     @ViewBuilder private var mainLegend: some View {
         switch spec.key {
         case .enter:
-            VStack(spacing: 1) {
+            VStack(spacing: 0) {
                 ForEach(Array(spec.label.enumerated()), id: \.offset) { _, letter in
-                    Text(Legend.text(String(letter), size: 15.5))
+                    Text(Legend.text(String(letter), size: 16, weight: .medium))
                 }
             }
             .foregroundStyle(colors.legend)
         case .shiftF, .shiftG:
-            Text(Legend.text(spec.label, size: 15, weight: .bold))
+            Text(Legend.text(spec.label, size: 21, weight: .medium))
                 .foregroundStyle(colors.legend)
+                .offset(y: spec.key == .shiftG ? -1.5 : 1)
         case .add, .subtract, .multiply, .divide:
-            Text(Legend.text(spec.label, size: 23, weight: .bold))
+            Text(Legend.text(spec.label, size: 21, weight: .bold))
                 .foregroundStyle(colors.legend)
-                .offset(y: -1)
+                .offset(y: 1)
         default:
-            LegendText(markup: spec.label, size: plainSize)
+            LegendText(markup: spec.label, size: plainSize, weight: .medium, tracking: spec.label.count > 1 ? 0.5 : 0)
                 .foregroundStyle(colors.legend)
                 .fixedSize()
+                // The bevel takes the top of the face, so nudge down to centre on what is left.
+                .offset(y: 1.3)
         }
     }
 
     private var plainSize: CGFloat {
-        if spec.label.contains("{") { return 15 }
-        return spec.label.count > 1 ? 15.5 : 20
+        if spec.label.contains("{") { return 15.5 }
+        return spec.label.count > 1 ? 17.5 : 20.5
     }
 }
 
@@ -350,7 +366,7 @@ struct GroupBracket: View {
             BracketShape()
                 .stroke(Palette.gold, lineWidth: 1)
                 .padding(.top, 5)
-            Text(Legend.text(title, size: 10, weight: .medium))
+            Text(Legend.text(title, size: 10, weight: .medium, tracking: 0.5))
                 .foregroundStyle(Palette.gold)
                 .padding(.horizontal, 5)
                 .background(Palette.panel)
