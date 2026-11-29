@@ -36,6 +36,7 @@ struct LCD: Equatable {
     struct Cell: Equatable {
         var char: Character = " "
         var dot = false
+        var comma = false
     }
 
     static let cellCount = 11
@@ -55,14 +56,16 @@ struct LCD: Equatable {
             } else {
                 s.append(cell.char)
                 if cell.dot { s += "." }
+                if cell.comma { s += "," }
             }
         }
         return s.trimmingCharacters(in: .whitespaces)
     }
 }
 
-/// HP-16C integer-mode calculator engine. Words are stored as bit patterns
-/// masked to the current word size; signedness is an interpretation.
+/// HP-16C calculator engine. In Integer mode words are stored as bit patterns
+/// masked to the current word size; signedness is an interpretation. In
+/// Floating Point mode the same registers hold 56-bit BCD words (see `DecimalFloat`).
 struct Calculator: Codable, Equatable {
     enum Base: Int, Codable {
         case hex = 16, dec = 10, oct = 8, bin = 2
@@ -80,7 +83,7 @@ struct Calculator: Codable, Equatable {
     enum Complement: Int, Codable { case unsigned = 0, ones = 1, twos = 2 }
     enum Prefix: String, Codable { case none, f, g }
     enum Pending: String, Codable {
-        case none, sto, rcl, stoDot, rclDot, window, setFlag, clearFlag, testFlag
+        case none, sto, rcl, stoDot, rclDot, window, setFlag, clearFlag, testFlag, float
     }
     enum Transient: Codable, Equatable {
         case show(Base)
@@ -104,6 +107,12 @@ struct Calculator: Codable, Equatable {
     var complement: Complement = .twos
     /// Flags 0–5. 3 = show leading zeros, 4 = carry, 5 = out of range.
     var flags = [Bool](repeating: false, count: 6)
+
+    /// Floating-Point Decimal mode, with its display format.
+    var floatMode = false
+    var floatDecimals = 4
+    var scientific = false
+    var floatEntry = FloatEntry()
 
     var entering = false
     var liftEnabled = true
@@ -222,7 +231,7 @@ struct Calculator: Codable, Equatable {
                 return true
             }
             if key == .sst {  // I
-                if storing { indexRegister = x; finish() } else { push(indexRegister & mask); finish() }
+                if storing { indexRegister = x; finish() } else { try recall(indexRegister) }
                 return true
             }
             let index: Int
@@ -233,11 +242,20 @@ struct Calculator: Codable, Equatable {
             } else {
                 return false
             }
-            if storing { registers[index] = x; finish() } else { push(registers[index] & mask); finish() }
+            if storing { registers[index] = x; finish() } else { try recall(registers[index]) }
             return true
         case .stoDot, .rclDot:
             guard let d = key.digit else { return false }
-            if pend == .stoDot { registers[16 + d] = x; finish() } else { push(registers[16 + d] & mask); finish() }
+            if pend == .stoDot { registers[16 + d] = x; finish() } else { try recall(registers[16 + d]) }
+            return true
+        case .float:
+            if key == .dot {
+                setFloat(decimals: floatDecimals, scientific: true)
+                return true
+            }
+            guard let d = key.digit else { return false }
+            guard d <= 9 else { throw CalcError(code: 1) }
+            setFloat(decimals: d, scientific: false)
             return true
         case .window:
             guard let d = key.digit, d < 10 else { return false }
@@ -254,7 +272,8 @@ struct Calculator: Codable, Equatable {
     }
 
     private mutating func plain(_ key: Key) throws -> Bool {
-        if let d = key.digit { return enterDigit(d) }
+        if let d = key.digit { return floatMode ? enterFloatDigit(d) : enterDigit(d) }
+        if floatMode, try floatPlain(key) { return true }
         switch key {
         case .add: try arithmetic(.add)
         case .subtract: try arithmetic(.subtract)
@@ -299,12 +318,22 @@ struct Calculator: Codable, Equatable {
             finish()
         case .sto: pending = .sto
         case .rcl: pending = .rcl
-        default: return false  // GSB, GTO, R/S, SST, "." — programming / float mode
+        default: return false  // GSB, GTO, R/S, SST — programming; "." outside Floating Point mode
         }
         return true
     }
 
+    private static let floatActiveF: Set<Key> = [
+        .gsb, .gto, .rollDown, .swap, .bsp, .d1, .d2, .d3, .rcl, .d0, .dot, .chs,
+    ]
+    private static let floatActiveG: Set<Key> = [
+        .d8, .oct, .bin, .d4, .d5, .d6, .rollDown, .bsp, .enter,
+        .d1, .d2, .d3, .subtract, .d0, .dot, .chs, .add,
+    ]
+
     private mutating func fShifted(_ key: Key) throws -> Bool {
+        // Bit manipulation, logic, and display control are not active in Floating Point mode.
+        if floatMode, !Self.floatActiveF.contains(key) { return false }
         switch key {
         case .a: shift(.sl)
         case .b: shift(.sr)
@@ -321,9 +350,11 @@ struct Calculator: Codable, Equatable {
         case .subtract: unary(~x & mask)
         case .gsb:  // x≷(i)
             let i = try indirectIndex()
+            try checkFloatFormat(registers[i])
             (x, registers[i]) = (registers[i] & mask, x)
             finish()
         case .gto:  // x≷I
+            try checkFloatFormat(indexRegister)
             (x, indexRegister) = (indexRegister & mask, x)
             finish()
         case .hex: transient = .show(.hex)
@@ -338,7 +369,10 @@ struct Calculator: Codable, Equatable {
             drop(result: y)
         case .rollDown: break  // CLEAR PRGM — no program memory yet
         case .swap: registers = [UInt64](repeating: 0, count: Calculator.registerCount)
-        case .bsp: break  // CLEAR PREFIX — prefix already cancelled
+        case .bsp:  // CLEAR PREFIX — prefix already cancelled; shows the full mantissa in Floating Point mode
+            if floatMode, let value = DecimalFloat(word: x) {
+                transient = .text(String(repeating: "0", count: value.isZero ? 9 : 0) + String(value.mantissa))
+            }
         case .enter: pending = .window
         case .d1: complement = .ones
         case .d2: complement = .twos
@@ -346,12 +380,17 @@ struct Calculator: Codable, Equatable {
         case .sto: try setWordSize()
         case .d0: transient = .text("P-0 r-\(String(format: "%03d", Calculator.registerCount))")
         case .dot: transient = .text(statusText)
-        default: return false  // (i), I, FLOAT, EEX
+        case .rcl: pending = .float
+        case .chs:  // EEX
+            guard floatMode else { return false }
+            return enterExponent()
+        default: return false  // (i), I
         }
         return true
     }
 
     private mutating func gShifted(_ key: Key) throws -> Bool {
+        if floatMode, !Self.floatActiveG.contains(key) { return false }
         switch key {
         case .a:  // LJ
             let old = x
@@ -375,6 +414,16 @@ struct Calculator: Codable, Equatable {
         case .e: try shiftN(.rlc)
         case .f: try shiftN(.rrc)
         case .d7: unary(UInt64(x.nonzeroBitCount))
+        case .d8 where floatMode:
+            unary(try floatValue(x).magnitude.word)
+        case .oct where floatMode:
+            guard let root = try floatValue(x).squareRoot else { throw CalcError(code: 0) }
+            unary(root.word)
+        case .bin:  // 1/x
+            guard floatMode else { return false }
+            let one = DecimalFloat(mantissa: 1_000_000_000)
+            guard let result = DecimalFloat.divide(one, try floatValue(x)) else { throw CalcError(code: 0) }
+            unary(result.value.word)
         case .d8:
             let (neg, mag) = signMagnitude(x)
             if neg, mag > maxMagnitude(negative: false) {
@@ -414,7 +463,7 @@ struct Calculator: Codable, Equatable {
             if windowOffset + 8 < digitString(x, base).digits.count { windowOffset += 1 }
         case .d1, .d2, .d3, .subtract, .d0, .dot, .chs, .add:
             break  // conditional tests have no effect outside a program
-        default: return false  // RTN, LBL, DSZ, ISZ, 1/x, P/R, BST, PSE
+        default: return false  // RTN, LBL, DSZ, ISZ, P/R, BST, PSE
         }
         return true
     }
@@ -474,13 +523,173 @@ struct Calculator: Codable, Equatable {
     }
 
     private mutating func setBase(_ newBase: Base) {
+        if floatMode { leaveFloatMode() }
         base = newBase
         finish()
     }
 
     private func indirectIndex() throws -> Int {
+        if floatMode {
+            guard let index = try floatValue(indexRegister).integerPart, index < Calculator.registerCount else {
+                throw CalcError(code: 3)
+            }
+            return index
+        }
         guard indexRegister < UInt64(Calculator.registerCount) else { throw CalcError(code: 3) }
         return Int(indexRegister)
+    }
+
+    private mutating func recall(_ word: UInt64) throws {
+        try checkFloatFormat(word)
+        push(word & mask)
+        finish()
+    }
+
+    // MARK: - Floating Point mode
+
+    /// Error 6 if a register word isn't in floating-point format while in Floating Point mode.
+    private func checkFloatFormat(_ word: UInt64) throws {
+        if floatMode { _ = try floatValue(word) }
+    }
+
+    private func floatValue(_ word: UInt64) throws -> DecimalFloat {
+        guard let value = DecimalFloat(word: word) else { throw CalcError(code: 6) }
+        return value
+    }
+
+    /// f FLOAT n: sets the display format and, from Integer mode, converts y × 2^x into X.
+    private mutating func setFloat(decimals: Int, scientific: Bool) {
+        if !floatMode {
+            let (yNegative, yMagnitude) = signMagnitude(y)
+            let (xNegative, xMagnitude) = signMagnitude(x)
+            let power = Int(min(xMagnitude, 1000))
+            let (value, overflow) = DecimalFloat.fromInteger(
+                negative: yNegative, magnitude: yMagnitude, binaryExponent: xNegative ? -power : power)
+            floatMode = true
+            wordSize = 56
+            x = value.word
+            y = 0
+            z = 0
+            t = 0
+            lastX = 0
+            flags[5] = overflow
+        }
+        floatDecimals = decimals
+        self.scientific = scientific
+        finish()
+    }
+
+    /// Returning to Integer mode: X becomes y × 2^x with a 32-bit mantissa in Y and the exponent in X.
+    private mutating func leaveFloatMode() {
+        let value = DecimalFloat(word: x) ?? .zero
+        let (mantissa, exponent) = value.binaryParts
+        floatMode = false
+        let signed = complement != .unsigned
+        y = encode(negative: signed && value.negative, magnitude: mantissa)
+        x = encode(negative: signed && exponent < 0, magnitude: UInt64(abs(exponent)))
+    }
+
+    /// Unshifted keys that behave differently in Floating Point mode. Returns false to fall through.
+    private mutating func floatPlain(_ key: Key) throws -> Bool {
+        switch key {
+        case .add, .subtract, .multiply, .divide:
+            let a = try floatValue(y)
+            let b = try floatValue(x)
+            let result: (value: DecimalFloat, overflow: Bool)
+            switch key {
+            case .add: result = DecimalFloat.add(a, b)
+            case .subtract: result = DecimalFloat.subtract(a, b)
+            case .multiply: result = DecimalFloat.multiply(a, b)
+            default:
+                guard let quotient = DecimalFloat.divide(a, b) else { throw CalcError(code: 0) }
+                result = quotient
+            }
+            flags[5] = result.overflow
+            binary(result.value.word)
+        case .dot:
+            beginFloatEntry()
+            guard floatEntry.exponent == nil, !floatEntry.mantissa.contains(".") else { return true }
+            floatEntry.mantissa += floatEntry.mantissa.isEmpty ? "0." : "."
+            updateFloatEntry()
+        case .chs:
+            if entering {
+                if floatEntry.exponent != nil {
+                    floatEntry.exponentNegative.toggle()
+                } else {
+                    floatEntry.negative.toggle()
+                }
+                updateFloatEntry()
+            } else {
+                x = try floatValue(x).negated.word
+                finish()
+            }
+        case .bsp:
+            if entering {
+                if let exponent = floatEntry.exponent {
+                    floatEntry.exponent = exponent == "00" ? nil : "0" + exponent.prefix(1)
+                    if floatEntry.exponent == nil { floatEntry.exponentNegative = false }
+                } else {
+                    floatEntry.mantissa.removeLast()
+                }
+            }
+            if entering, !floatEntry.mantissa.isEmpty {
+                updateFloatEntry()
+            } else {
+                x = 0
+                entering = false
+                liftEnabled = false
+            }
+        default:
+            return false
+        }
+        return true
+    }
+
+    private mutating func beginFloatEntry() {
+        guard !entering else { return }
+        push(0)
+        floatEntry = FloatEntry()
+        entering = true
+        liftEnabled = true
+    }
+
+    private mutating func updateFloatEntry() {
+        x = floatEntry.value.word
+        liftEnabled = true
+    }
+
+    private mutating func enterFloatDigit(_ d: Int) -> Bool {
+        guard d <= 9 else { return false }
+        if entering, floatEntry.exponent == nil, floatEntry.digitCount >= 10 { return false }
+        beginFloatEntry()
+        if let exponent = floatEntry.exponent {
+            floatEntry.exponent = String((exponent + String(d)).suffix(2))
+        } else if floatEntry.mantissa == "0" {
+            floatEntry.mantissa = String(d)
+        } else {
+            floatEntry.mantissa += String(d)
+        }
+        updateFloatEntry()
+        return true
+    }
+
+    /// EEX. Refused when the mantissa has more than seven integer digits or is below 0.000001.
+    private mutating func enterExponent() -> Bool {
+        if entering {
+            guard floatEntry.exponent == nil else { return true }
+            let value = floatEntry.value
+            if value.isZero {
+                floatEntry.mantissa = "1"
+            } else if floatEntry.integerDigitCount > 7 || value.exponent < -6 {
+                return false
+            }
+        } else {
+            beginFloatEntry()
+            floatEntry.mantissa = "1"
+        }
+        floatEntry.exponent = "00"
+        updateFloatEntry()
+        return true
     }
 
     // MARK: - Arithmetic
@@ -719,6 +928,10 @@ struct Calculator: Codable, Equatable {
             for (i, ch) in text.prefix(LCD.cellCount - 1).enumerated() { display.cells[i + 1].char = ch }
         } else if case .show(let shownBase) = transient {
             display.cells = numberCells(x, shownBase, offset: 0)
+        } else if floatMode {
+            display.cells = entering
+                ? floatEntry.cells
+                : (DecimalFloat(word: x) ?? .zero).cells(decimals: floatDecimals, scientific: scientific)
         } else {
             display.cells = numberCells(x, base, offset: windowOffset)
         }

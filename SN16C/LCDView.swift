@@ -30,7 +30,15 @@ struct LCDView: View {
                     context.fill(path, with: .color(Self.ink.opacity(lit.contains(name) ? 1 : 0.035)))
                 }
                 let dot = CGRect(x: originX + glyphWidth + 4, y: top + glyphHeight - 1.5, width: 3.5, height: 3.5)
-                context.fill(Path(dot), with: .color(Self.ink.opacity(cell.dot ? 1 : 0.035)))
+                context.fill(Path(dot), with: .color(Self.ink.opacity(cell.dot || cell.comma ? 1 : 0.035)))
+                if cell.comma {
+                    var tail = Path()
+                    tail.move(to: CGPoint(x: dot.maxX, y: dot.maxY))
+                    tail.addLine(to: CGPoint(x: dot.minX - 1.5, y: dot.maxY + 5))
+                    tail.addLine(to: CGPoint(x: dot.minX + 1, y: dot.maxY))
+                    tail.closeSubpath()
+                    context.fill(tail, with: .color(Self.ink))
+                }
             }
 
             let annunciators: [(String, Bool, CGFloat)] = [

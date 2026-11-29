@@ -216,4 +216,163 @@ struct CalculatorTests {
         let data = try JSONEncoder().encode(calc)
         #expect(try JSONDecoder().decode(Calculator.self, from: data) == calc)
     }
+
+    // MARK: - Floating Point mode
+
+    /// A calculator in Floating Point mode showing `decimals` places, with an empty stack.
+    private func floatCalculator(decimals: Key = .d4) -> Calculator {
+        var calc = Calculator()
+        press(.shiftF, .rcl, decimals, on: &calc)
+        return calc
+    }
+
+    private func typeFloat(_ text: String, into calc: inout Calculator) {
+        for ch in text {
+            if ch == "." { calc.press(.dot) } else { type(String(ch), into: &calc) }
+        }
+    }
+
+    /// Manual p. 57: 25E47 hex × 2^0 becomes 155,207.00.
+    @Test func floatConversionFromInteger() {
+        var calc = Calculator()
+        press(.shiftF, .d2, on: &calc)
+        type("0", into: &calc)
+        press(.shiftF, .sto, on: &calc)  // word size 64
+        type("25E47", into: &calc)
+        calc.press(.enter)
+        type("0", into: &calc)
+        press(.shiftF, .rcl, .d2, on: &calc)
+        #expect(calc.lcd.text == "155,207.00")
+        #expect(calc.wordSize == 56)
+        #expect(calc.y == 0)
+        press(.shiftF, .dot, on: &calc)
+        #expect(calc.lcd.text == "2-56-0000")
+    }
+
+    /// Manual p. 59: 1.284 × 10^-17 becomes 3973787526 × 2^-88.
+    @Test func floatConversionToInteger() {
+        var calc = floatCalculator()
+        typeFloat("1.284", into: &calc)
+        #expect(calc.lcd.text == "1.284")
+        press(.shiftF, .chs, on: &calc)  // EEX
+        #expect(calc.lcd.text == "1.284    00")
+        typeFloat("17", into: &calc)
+        calc.press(.chs)
+        #expect(calc.lcd.text == "1.284   -17")
+        calc.press(.dec)
+        #expect(calc.lcd.text == "-88 d")
+        calc.press(.swap)
+        #expect(calc.lcd.text == "73787526 .d")
+        press(.shiftF, .enter, .d1, on: &calc)
+        #expect(calc.lcd.text == "39 d.")
+    }
+
+    /// Manual p. 60: 1 round-trips to 80000000 hex × 2^-31.
+    @Test func floatRoundTripOfOne() {
+        var calc = Calculator()
+        type("1", into: &calc)
+        calc.press(.enter)
+        type("0", into: &calc)
+        press(.shiftF, .rcl, .d4, on: &calc)
+        #expect(calc.lcd.text == "1.0000")
+        calc.press(.hex)
+        #expect(calc.lcd.text == "FFFFFFE1 .h")
+        calc.press(.swap)
+        #expect(calc.lcd.text == "80000000 h")
+    }
+
+    @Test func floatArithmeticIsDecimal() {
+        var calc = floatCalculator(decimals: .d9)
+        typeFloat(".1", into: &calc)
+        calc.press(.enter)
+        typeFloat(".2", into: &calc)
+        calc.press(.add)
+        #expect(calc.lcd.text == "0.300000000")
+        #expect(DecimalFloat(word: calc.x) == DecimalFloat(mantissa: 3_000_000_000, exponent: -1))
+
+        typeFloat("2", into: &calc)
+        calc.press(.enter)
+        typeFloat("3", into: &calc)
+        calc.press(.divide)
+        #expect(calc.lcd.text == "0.666666667")
+        press(.shiftG, .bin, on: &calc)  // 1/x
+        #expect(calc.lcd.text == "1.500000000")
+    }
+
+    /// Manual p. 58: √45 shows 6.708 in FIX 3, with mantissa 6708203932.
+    @Test func floatSquareRootAndMantissa() {
+        var calc = floatCalculator(decimals: .d3)
+        typeFloat("45", into: &calc)
+        press(.shiftG, .oct, on: &calc)
+        #expect(calc.lcd.text == "6.708")
+        press(.shiftF, .bsp, on: &calc)
+        #expect(calc.lcd.text == "6708203932")
+    }
+
+    @Test func floatDisplayFormats() {
+        var calc = floatCalculator(decimals: .d2)
+        typeFloat("1234567.891", into: &calc)
+        calc.press(.enter)
+        #expect(calc.lcd.text == "1,234,567.89")
+        calc.press(.chs)
+        #expect(calc.lcd.text == "-1,234,567.89")
+        press(.shiftF, .rcl, .dot, on: &calc)  // scientific
+        #expect(calc.lcd.text == "-1.234568 06")
+        press(.shiftF, .rcl, .d0, on: &calc)
+        #expect(calc.lcd.text == "-1,234,568.")
+
+        // Too small for FIX 2: falls back to scientific.
+        typeFloat(".0001", into: &calc)
+        calc.press(.enter)
+        press(.shiftF, .rcl, .d2, on: &calc)
+        #expect(calc.lcd.text == "1.00    -04")
+    }
+
+    @Test func floatOverflowAndErrors() {
+        var calc = floatCalculator()
+        press(.shiftF, .chs, on: &calc)  // EEX alone keys in 1
+        typeFloat("60", into: &calc)
+        calc.press(.enter)
+        calc.press(.multiply)
+        #expect(DecimalFloat(word: calc.x) == DecimalFloat(mantissa: 9_999_999_999, exponent: 99))
+        #expect(calc.flags[5])
+
+        typeFloat("0", into: &calc)
+        calc.press(.divide)
+        #expect(calc.lcd.text == "Error 0")
+        calc.press(.enter)
+
+        typeFloat("4", into: &calc)
+        calc.press(.chs)
+        press(.shiftG, .oct, on: &calc)
+        #expect(calc.lcd.text == "Error 0")
+    }
+
+    @Test func floatRegistersRejectIntegerContents() {
+        var calc = Calculator()
+        type("ABCD", into: &calc)
+        press(.sto, .d1, on: &calc)
+        press(.shiftF, .rcl, .d4, on: &calc)
+        press(.rcl, .d1, on: &calc)
+        #expect(calc.lcd.text == "Error 6")
+        calc.press(.enter)
+
+        typeFloat("2.5", into: &calc)
+        press(.sto, .d2, on: &calc)
+        press(.shiftG, .bsp, on: &calc)
+        press(.rcl, .d2, on: &calc)
+        #expect(calc.lcd.text == "2.5000")
+    }
+
+    @Test func floatDisablesBitOperations() {
+        var calc = floatCalculator()
+        typeFloat("3", into: &calc)
+        let hexDigit = calc.press(.a)
+        calc.press(.shiftF)
+        let shiftLeft = calc.press(.a)
+        calc.press(.shiftG)
+        let bitCount = calc.press(.d7)
+        #expect(!hexDigit && !shiftLeft && !bitCount)
+        #expect(calc.lcd.text == "3.")
+    }
 }
