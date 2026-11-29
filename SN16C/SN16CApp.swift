@@ -9,6 +9,9 @@ struct SN16CApp: App {
             CalculatorView(model: model)
                 .fixedSize()
         }
+        // No title bar or window background: the calculator body is the window.
+        .windowStyle(.plain)
         .windowResizability(.contentSize)
+        .windowBackgroundDragBehavior(.enabled)
     }
 }
