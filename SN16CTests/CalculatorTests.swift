@@ -1,0 +1,219 @@
+import Foundation
+import Testing
+@testable import SN16C
+
+struct CalculatorTests {
+    /// Types a number using the digit keys for the current base.
+    private func type(_ text: String, into calc: inout Calculator) {
+        let keys: [Character: Key] = [
+            "0": .d0, "1": .d1, "2": .d2, "3": .d3, "4": .d4, "5": .d5, "6": .d6, "7": .d7,
+            "8": .d8, "9": .d9, "A": .a, "B": .b, "C": .c, "D": .d, "E": .e, "F": .f,
+        ]
+        for ch in text { calc.press(keys[ch]!) }
+    }
+
+    private func press(_ keys: Key..., on calc: inout Calculator) {
+        for key in keys { calc.press(key) }
+    }
+
+    @Test func powerOnState() {
+        var calc = Calculator()
+        #expect(calc.lcd.text == "0 h")
+        press(.shiftF, .dot, on: &calc)
+        #expect(calc.lcd.text == "2-16-0000")
+    }
+
+    @Test func rpnArithmetic() {
+        var calc = Calculator()
+        calc.press(.dec)
+        type("12", into: &calc)
+        calc.press(.enter)
+        type("30", into: &calc)
+        calc.press(.add)
+        #expect(calc.lcd.text == "42 d")
+        type("5", into: &calc)
+        calc.press(.subtract)
+        #expect(calc.lcd.text == "37 d")
+        calc.press(.hex)
+        #expect(calc.lcd.text == "25 h")
+    }
+
+    /// Manual p. 32: 32767 shrinks to -1 at word size 8, then becomes 255 at 16.
+    @Test func wordSizeChange() {
+        var calc = Calculator()
+        calc.press(.dec)
+        type("32767", into: &calc)
+        calc.press(.enter)
+        type("8", into: &calc)
+        press(.shiftF, .sto, on: &calc)
+        #expect(calc.lcd.text == "-1 d")
+        type("16", into: &calc)
+        press(.shiftF, .sto, on: &calc)
+        #expect(calc.lcd.text == "255 d")
+    }
+
+    /// Manual p. 34: windows and scrolling of a nine-digit binary number.
+    @Test func windowsAndScrolling() {
+        var calc = Calculator()
+        calc.press(.bin)
+        type("11111111", into: &calc)
+        calc.press(.enter)
+        #expect(calc.lcd.text == "11111111 b")
+        type("1", into: &calc)
+        calc.press(.add)
+        #expect(calc.lcd.text == "00000000 .b")
+        press(.shiftG, .rcl, on: &calc)
+        #expect(calc.lcd.text == "10000000 b.")
+        press(.shiftF, .enter, .d1, on: &calc)
+        #expect(calc.lcd.text == "1 b.")
+        press(.shiftF, .enter, .d0, on: &calc)
+        #expect(calc.lcd.text == "00000000 .b")
+    }
+
+    @Test func carryAndOutOfRange() {
+        var calc = Calculator()
+        type("7FFF", into: &calc)
+        calc.press(.enter)
+        type("1", into: &calc)
+        calc.press(.add)
+        #expect(calc.x == 0x8000)
+        #expect(calc.flags[5])
+        #expect(!calc.flags[4])
+
+        type("FFFF", into: &calc)
+        calc.press(.enter)
+        type("1", into: &calc)
+        calc.press(.add)
+        #expect(calc.x == 0)
+        #expect(calc.flags[4])
+        #expect(!calc.flags[5])
+    }
+
+    @Test func onesComplementSubtraction() {
+        var calc = Calculator()
+        press(.shiftF, .d1, .dec, on: &calc)
+        type("3", into: &calc)
+        calc.press(.enter)
+        type("5", into: &calc)
+        calc.press(.subtract)
+        #expect(calc.lcd.text == "-2 d")
+        #expect(calc.x == 0xFFFD)
+    }
+
+    @Test func divisionSetsCarryOnRemainder() {
+        var calc = Calculator()
+        calc.press(.dec)
+        type("7", into: &calc)
+        press(.chs, .enter, on: &calc)
+        type("2", into: &calc)
+        calc.press(.divide)
+        #expect(calc.lcd.text == "-3 d")
+        #expect(calc.flags[4])
+
+        type("0", into: &calc)
+        calc.press(.divide)
+        #expect(calc.lcd.text == "Error 0")
+        calc.press(.enter)  // any key clears the error
+        #expect(calc.lcd.text == "0 d")
+    }
+
+    @Test func shiftsAndRotates() {
+        var calc = Calculator()
+        type("8001", into: &calc)
+        press(.shiftF, .a, on: &calc)  // SL
+        #expect(calc.x == 0x0002)
+        #expect(calc.flags[4])
+        press(.shiftG, .d, on: &calc)  // RRC pulls the carry back in
+        #expect(calc.x == 0x8001)
+        #expect(!calc.flags[4])
+        press(.shiftG, .b, on: &calc)  // ASR keeps the sign
+        #expect(calc.x == 0xC000)
+        press(.shiftF, .c, on: &calc)  // RL
+        #expect(calc.x == 0x8001)
+    }
+
+    @Test func masksAndBits() {
+        var calc = Calculator()
+        type("4", into: &calc)
+        press(.shiftF, .d7, on: &calc)  // MASKL
+        #expect(calc.x == 0xF000)
+        type("4", into: &calc)
+        press(.shiftF, .d8, on: &calc)  // MASKR
+        #expect(calc.x == 0x000F)
+        press(.shiftF, .add, on: &calc)  // OR
+        #expect(calc.x == 0xF00F)
+        press(.shiftG, .d7, on: &calc)  // #B
+        #expect(calc.x == 8)
+        type("0", into: &calc)
+        press(.shiftF, .d4, on: &calc)  // SB bit 0
+        #expect(calc.x == 9)
+        press(.shiftF, .subtract, on: &calc)  // NOT
+        #expect(calc.x == 0xFFF6)
+    }
+
+    @Test func leftJustify() {
+        var calc = Calculator()
+        type("1F", into: &calc)
+        press(.shiftG, .a, on: &calc)
+        #expect(calc.x == 11)
+        #expect(calc.y == 0xF800)
+    }
+
+    @Test func storeAndRecall() {
+        var calc = Calculator()
+        type("AB", into: &calc)
+        press(.sto, .d5, on: &calc)
+        press(.sto, .dot, .f, on: &calc)
+        press(.shiftG, .bsp, on: &calc)  // CLx
+        press(.rcl, .d5, on: &calc)
+        #expect(calc.x == 0xAB)
+        #expect(calc.registers[31] == 0xAB)
+
+        type("5", into: &calc)
+        press(.sto, .sst, on: &calc)  // STO I
+        press(.rcl, .rs, on: &calc)  // RCL (i) -> R5
+        #expect(calc.x == 0xAB)
+    }
+
+    @Test func doubleMultiplyAndDivide() {
+        var calc = Calculator()
+        type("FFFF", into: &calc)
+        press(.shiftF, .d3, on: &calc)  // unsigned
+        calc.press(.enter)
+        type("FFFF", into: &calc)
+        press(.shiftG, .multiply, on: &calc)  // DBL×: FFFE0001
+        #expect(calc.x == 0xFFFE)
+        #expect(calc.y == 0x0001)
+
+        // Divide it back: keying the divisor lifts the low word to Z and the high word to Y.
+        type("FFFF", into: &calc)
+        press(.shiftG, .divide, on: &calc)  // DBL÷
+        #expect(calc.x == 0xFFFF)
+    }
+
+    @Test func leadingZerosFlag() {
+        var calc = Calculator()
+        type("1F", into: &calc)
+        press(.shiftG, .d4, .d3, on: &calc)  // SF 3
+        #expect(calc.lcd.text == "001F h")
+        press(.shiftG, .d5, .d3, on: &calc)  // CF 3
+        #expect(calc.lcd.text == "1F h")
+    }
+
+    @Test func squareRoot() {
+        var calc = Calculator()
+        calc.press(.dec)
+        type("17", into: &calc)
+        press(.shiftG, .oct, on: &calc)
+        #expect(calc.lcd.text == "4 d")
+        #expect(calc.flags[4])
+    }
+
+    @Test func stateRoundTripsThroughJSON() throws {
+        var calc = Calculator()
+        type("BEEF", into: &calc)
+        calc.press(.enter)
+        let data = try JSONEncoder().encode(calc)
+        #expect(try JSONDecoder().decode(Calculator.self, from: data) == calc)
+    }
+}
