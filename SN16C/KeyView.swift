@@ -275,6 +275,10 @@ private struct KeyCapStyle: ButtonStyle {
                 .brightness(pressed ? -0.06 : 0)
         }
         .contentShape(Rectangle())
+        // Click as the key goes down, not when it is released.
+        .onChange(of: pressed) { _, isDown in
+            if isDown { KeySound.shared.play() }
+        }
     }
 
     private var well: some View {

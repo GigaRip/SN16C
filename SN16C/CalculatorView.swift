@@ -74,6 +74,10 @@ struct CalculatorView: View {
             }
             Button("Hide SN-16C") { NSApp.hide(nil) }
             Divider()
+            Toggle(
+                "Key Click",
+                isOn: Binding(get: { KeySound.shared.isEnabled }, set: { KeySound.shared.isEnabled = $0 }))
+            Divider()
             Button("Quit SN-16C") { NSApp.terminate(nil) }
         }
         // The case itself is the drag handle. Keys still take their own clicks.
@@ -90,6 +94,7 @@ struct CalculatorView: View {
                 return .handled
             }
             guard let key = Self.key(for: press) else { return .ignored }
+            KeySound.shared.play()
             model.press(key)
             return .handled
         }

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 @testable import SN16C
@@ -552,5 +553,12 @@ struct CalculatorTests {
         press(.shiftG, .rs, .d1, on: &calc)
         press(.shiftF, .d0, on: &calc)
         #expect(calc.lcd.text == "P-6 r-098")
+    }
+
+    @Test func keyClickIsAPlayableSound() throws {
+        let wav = KeySound.clickWAV()
+        let player = try AVAudioPlayer(data: wav)
+        #expect(player.duration > 0.03 && player.duration < 0.05)
+        #expect(player.numberOfChannels == 1)
     }
 }
