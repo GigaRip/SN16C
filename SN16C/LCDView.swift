@@ -1,11 +1,50 @@
 import SwiftUI
 
-/// Seven-segment LCD with the annunciator row underneath.
+/// Voyager-series LCD: a sign position and ten seven-segment digits, each
+/// followed by a decimal point and comma tail, over a row of annunciators.
+///
+/// Geometry is in millimetres, taken from the dimensions on the display's
+/// engineering drawing (Kinpo BF12A), and scaled to the view at draw time.
 struct LCDView: View {
     let lcd: LCD
 
-    private static let ink = Color(red: 0.10, green: 0.12, blue: 0.10)
-    private static let glass = Color(red: 0.62, green: 0.66, blue: 0.57)
+    private enum Metric {
+        /// Visible glass.
+        static let viewWidth: CGFloat = 57.06
+        static let viewHeight: CGFloat = 12.50
+        /// Left edge of the first digit, and the top of the digit row.
+        static let firstDigitX: CGFloat = 3.82
+        static let digitTop: CGFloat = 3.31
+        static let pitch: CGFloat = 5.40
+        /// Digit bounding box including the lean.
+        static let digitWidth: CGFloat = 3.28
+        static let digitHeight: CGFloat = 5.05
+        static let stroke: CGFloat = 0.80
+        static let gap: CGFloat = 0.13
+        /// Digits lean 5° to the right.
+        static let slant: CGFloat = 0.0875
+        /// Decimal point: a 0.95 mm square just right of the digit, sitting above the baseline.
+        static let pointX: CGFloat = 3.50
+        static let pointSize: CGFloat = 0.95
+        static let pointLift: CGFloat = 0.38
+        /// The comma tail hangs this far below the digit baseline.
+        static let tailDrop: CGFloat = 0.92
+        static let annunciatorBaseline: CGFloat = 11.63
+        static let annunciatorSize: CGFloat = 1.95
+        static let shadowOffset: CGFloat = 0.16
+    }
+
+    static let aspectRatio = Metric.viewWidth / Metric.viewHeight
+
+    private static let ink = Color(red: 0.11, green: 0.12, blue: 0.11)
+    private static let shadow = Color(red: 0.36, green: 0.40, blue: 0.34).opacity(0.8)
+    private static let glass = LinearGradient(
+        colors: [
+            Color(red: 0.50, green: 0.54, blue: 0.48),
+            Color(red: 0.54, green: 0.58, blue: 0.52),
+            Color(red: 0.55, green: 0.59, blue: 0.53),
+        ],
+        startPoint: .top, endPoint: .bottom)
 
     // Segments: a top, b upper-right, c lower-right, d bottom, e lower-left, f upper-left, g middle.
     private static let segments: [Character: String] = [
@@ -15,82 +54,141 @@ struct LCDView: View {
         "F": "aefg", "h": "cefg", "o": "cdeg", "r": "eg", "P": "abefg", "-": "g",
     ]
 
+    /// Annunciator labels with their left edge in millimetres from the first digit.
+    private var annunciators: [(label: String, on: Bool, x: CGFloat)] {
+        [
+            ("f", lcd.f, 11.5), ("g", lcd.g, 15.2), ("G", lcd.outOfRange, 29.1),
+            ("C", lcd.carry, 43.8), ("PRGM", false, 47.6),
+        ]
+    }
+
     var body: some View {
         Canvas { context, size in
-            let cellWidth = size.width / CGFloat(LCD.cellCount + 1)
-            let glyphWidth = cellWidth * 0.52
-            let glyphHeight = size.height * 0.50
-            let top = size.height * 0.16
+            let scale = size.width / Metric.viewWidth
+            let toView = CGAffineTransform(scaleX: scale, y: scale)
 
+            var lit = Path()
             for (index, cell) in lcd.cells.enumerated() {
-                let originX = cellWidth * (CGFloat(index) + 0.6)
-                let lit = Self.segments[cell.char] ?? ""
-                for name in "abcdefg" {
-                    let path = segmentPath(name, x: originX, y: top, w: glyphWidth, h: glyphHeight)
-                    context.fill(path, with: .color(Self.ink.opacity(lit.contains(name) ? 1 : 0.035)))
+                if index == 0 {
+                    if cell.char == "-" { lit.addPath(Self.signBar) }
+                    continue
                 }
-                let dot = CGRect(x: originX + glyphWidth + 4, y: top + glyphHeight - 1.5, width: 3.5, height: 3.5)
-                context.fill(Path(dot), with: .color(Self.ink.opacity(cell.dot || cell.comma ? 1 : 0.035)))
-                if cell.comma {
-                    var tail = Path()
-                    tail.move(to: CGPoint(x: dot.maxX, y: dot.maxY))
-                    tail.addLine(to: CGPoint(x: dot.minX - 1.5, y: dot.maxY + 5))
-                    tail.addLine(to: CGPoint(x: dot.minX + 1, y: dot.maxY))
-                    tail.closeSubpath()
-                    context.fill(tail, with: .color(Self.ink))
+                let origin = CGAffineTransform(
+                    translationX: Metric.firstDigitX + CGFloat(index - 1) * Metric.pitch, y: Metric.digitTop)
+                for name in Self.segments[cell.char] ?? "" {
+                    if let shape = Self.segmentShapes[name] { lit.addPath(shape, transform: origin) }
                 }
+                if cell.dot || cell.comma { lit.addPath(Self.pointShape, transform: origin) }
+                if cell.comma { lit.addPath(Self.tailShape, transform: origin) }
             }
 
-            let annunciators: [(String, Bool, CGFloat)] = [
-                ("f", lcd.f, 0.30), ("g", lcd.g, 0.38), ("C", lcd.carry, 0.62),
-                ("G", lcd.outOfRange, 0.72), ("PRGM", false, 0.88),
-            ]
-            for (label, on, position) in annunciators where on {
-                let text = Text(label).font(.system(size: size.height * 0.15, weight: .semibold)).foregroundStyle(Self.ink)
-                context.draw(text, at: CGPoint(x: size.width * position, y: size.height * 0.86))
+            let offset = Metric.shadowOffset * scale
+            context.fill(
+                lit.applying(toView).offsetBy(dx: offset, dy: offset), with: .color(Self.shadow))
+            context.fill(lit.applying(toView), with: .color(Self.ink))
+
+            let font = Font.custom("Helvetica-Bold", size: Metric.annunciatorSize * scale)
+            for annunciator in annunciators where annunciator.on {
+                let point = CGPoint(
+                    x: (Metric.firstDigitX + annunciator.x) * scale,
+                    y: Metric.annunciatorBaseline * scale)
+                let label = context.resolve(Text(annunciator.label).font(font).foregroundStyle(Self.ink))
+                let baseline = label.firstBaseline(in: size)
+                context.draw(label, at: CGPoint(x: point.x, y: point.y - baseline), anchor: .topLeading)
             }
         }
         .background(Self.glass)
-        .clipShape(RoundedRectangle(cornerRadius: 3))
-        .overlay(RoundedRectangle(cornerRadius: 3).stroke(.black.opacity(0.35), lineWidth: 1))
+        .aspectRatio(Self.aspectRatio, contentMode: .fit)
     }
 
-    private func segmentPath(_ name: Character, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat) -> Path {
-        let t = w * 0.2
-        let gap: CGFloat = 0.8
-        let mid = y + h / 2
-        let bottom = y + h
+    // MARK: - Shapes (millimetres, relative to the digit's top-left corner)
 
-        func horizontal(_ yc: CGFloat) -> [CGPoint] {
-            let x0 = x + gap, x1 = x + w - gap
-            return [
-                CGPoint(x: x0, y: yc), CGPoint(x: x0 + t / 2, y: yc - t / 2), CGPoint(x: x1 - t / 2, y: yc - t / 2),
-                CGPoint(x: x1, y: yc), CGPoint(x: x1 - t / 2, y: yc + t / 2), CGPoint(x: x0 + t / 2, y: yc + t / 2),
-            ]
-        }
-        func vertical(_ xc: CGFloat, _ from: CGFloat, _ to: CGFloat) -> [CGPoint] {
-            let y0 = from + gap, y1 = to - gap
-            return [
-                CGPoint(x: xc, y: y0), CGPoint(x: xc + t / 2, y: y0 + t / 2), CGPoint(x: xc + t / 2, y: y1 - t / 2),
-                CGPoint(x: xc, y: y1), CGPoint(x: xc - t / 2, y: y1 - t / 2), CGPoint(x: xc - t / 2, y: y0 + t / 2),
-            ]
-        }
+    /// The seven segments, mitred where they meet, separated by the drawing's 0.13 mm gap, and slanted.
+    private static let segmentShapes: [Character: Path] = {
+        let t = Metric.stroke
+        let h = Metric.digitHeight
+        let w = Metric.digitWidth - h * Metric.slant  // upright width before the lean
+        let m = h / 2
+        let tip = t * 0.15  // how far the middle bar's points stop short of the outer edges
 
-        let points: [CGPoint]
-        switch name {
-        case "a": points = horizontal(y)
-        case "g": points = horizontal(mid)
-        case "d": points = horizontal(bottom)
-        case "f": points = vertical(x, y, mid)
-        case "b": points = vertical(x + w, y, mid)
-        case "e": points = vertical(x, mid, bottom)
-        default: points = vertical(x + w, mid, bottom)
-        }
+        let outlines: [Character: [CGPoint]] = [
+            "a": [CGPoint(x: 0, y: 0), CGPoint(x: w, y: 0), CGPoint(x: w - t, y: t), CGPoint(x: t, y: t)],
+            "b": [CGPoint(x: w, y: 0), CGPoint(x: w, y: m), CGPoint(x: w - t, y: m - t / 2), CGPoint(x: w - t, y: t)],
+            "c": [CGPoint(x: w, y: m), CGPoint(x: w, y: h), CGPoint(x: w - t, y: h - t), CGPoint(x: w - t, y: m + t / 2)],
+            "d": [CGPoint(x: t, y: h - t), CGPoint(x: w - t, y: h - t), CGPoint(x: w, y: h), CGPoint(x: 0, y: h)],
+            "e": [CGPoint(x: 0, y: m), CGPoint(x: t, y: m + t / 2), CGPoint(x: t, y: h - t), CGPoint(x: 0, y: h)],
+            "f": [CGPoint(x: 0, y: 0), CGPoint(x: t, y: t), CGPoint(x: t, y: m - t / 2), CGPoint(x: 0, y: m)],
+            "g": [
+                CGPoint(x: tip, y: m), CGPoint(x: t, y: m - t / 2), CGPoint(x: w - t, y: m - t / 2),
+                CGPoint(x: w - tip, y: m), CGPoint(x: w - t, y: m + t / 2), CGPoint(x: t, y: m + t / 2),
+            ],
+        ]
+        return outlines.mapValues { polygon(slanted(inset($0, by: Metric.gap / 2))) }
+    }()
 
-        // Lean the digits to the right like the real display.
+    private static let pointShape: Path = {
+        let top = Metric.digitHeight - Metric.pointLift - Metric.pointSize
+        let rect = CGRect(x: Metric.pointX, y: top, width: Metric.pointSize, height: Metric.pointSize)
+        return Path(roundedRect: rect, cornerRadius: 0.22)
+    }()
+
+    private static let tailShape: Path = {
+        let top = Metric.digitHeight - Metric.pointLift + Metric.gap
+        let bottom = Metric.digitHeight + Metric.tailDrop
+        let x = Metric.pointX
+        return polygon([
+            CGPoint(x: x + 0.34, y: top), CGPoint(x: x + 0.95, y: top),
+            CGPoint(x: x + 0.38, y: bottom), CGPoint(x: x - 0.08, y: bottom),
+        ])
+    }()
+
+    /// The minus sign: a bar at mid-height in the position left of the first digit.
+    private static let signBar: Path = {
+        let middle = Metric.digitTop + Metric.digitHeight / 2
+        let lean = Metric.digitHeight / 2 * Metric.slant
+        return Path(CGRect(
+            x: 0.75 + lean, y: middle - Metric.stroke / 2 + Metric.gap / 2,
+            width: 2.35, height: Metric.stroke - Metric.gap))
+    }()
+
+    private static func polygon(_ points: [CGPoint]) -> Path {
         var path = Path()
-        path.addLines(points.map { CGPoint(x: $0.x + (bottom - $0.y) * 0.1, y: $0.y) })
+        path.addLines(points)
         path.closeSubpath()
         return path
+    }
+
+    private static func slanted(_ points: [CGPoint]) -> [CGPoint] {
+        points.map { CGPoint(x: $0.x + (Metric.digitHeight - $0.y) * Metric.slant, y: $0.y) }
+    }
+
+    /// Shrinks a convex polygon by moving every edge inward by `distance`.
+    private static func inset(_ points: [CGPoint], by distance: CGFloat) -> [CGPoint] {
+        let count = points.count
+        var area: CGFloat = 0
+        for i in 0..<count {
+            let p = points[i], q = points[(i + 1) % count]
+            area += p.x * q.y - q.x * p.y
+        }
+        let direction: CGFloat = area > 0 ? 1 : -1
+
+        // Each edge as a point on the moved line plus its direction.
+        let edges: [(point: CGPoint, vector: CGPoint)] = (0..<count).map { i in
+            let p = points[i], q = points[(i + 1) % count]
+            let dx = q.x - p.x, dy = q.y - p.y
+            let length = (dx * dx + dy * dy).squareRoot()
+            let normal = CGPoint(x: -dy / length * direction, y: dx / length * direction)
+            return (CGPoint(x: p.x + normal.x * distance, y: p.y + normal.y * distance), CGPoint(x: dx, y: dy))
+        }
+        return (0..<count).map { i in
+            let previous = edges[(i + count - 1) % count], next = edges[i]
+            let cross = previous.vector.x * next.vector.y - previous.vector.y * next.vector.x
+            guard abs(cross) > 1e-9 else { return next.point }
+            let dx = next.point.x - previous.point.x, dy = next.point.y - previous.point.y
+            let along = (dx * next.vector.y - dy * next.vector.x) / cross
+            return CGPoint(
+                x: previous.point.x + previous.vector.x * along,
+                y: previous.point.y + previous.vector.y * along)
+        }
     }
 }

@@ -49,7 +49,7 @@ struct CalculatorView: View {
         HStack(spacing: 0) {
             Spacer().frame(width: 96)
             LCDView(lcd: model.calculator.lcd)
-                .frame(width: 400, height: 72)
+                .frame(width: 400)
                 .padding(6)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.86)))
             Spacer()
