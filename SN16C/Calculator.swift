@@ -7,6 +7,38 @@ enum Key: String, CaseIterable, Codable, Hashable {
     case rs, sst, rollDown, swap, bsp, enter, d1, d2, d3, subtract
     case on, shiftF, shiftG, sto, rcl, d0, dot, chs, add
 
+    /// Keycode shown in Program mode: the digit for digit keys, otherwise row then column.
+    var keycode: String {
+        if let digit {
+            return String(Array("0123456789AbCdEF")[digit])
+        }
+        switch self {
+        case .divide: return "10"
+        case .gsb: return "21"
+        case .gto: return "22"
+        case .hex: return "23"
+        case .dec: return "24"
+        case .oct: return "25"
+        case .bin: return "26"
+        case .multiply: return "20"
+        case .rs: return "31"
+        case .sst: return "32"
+        case .rollDown: return "33"
+        case .swap: return "34"
+        case .bsp: return "35"
+        case .enter: return "36"
+        case .subtract: return "30"
+        case .on: return "41"
+        case .shiftF: return "42"
+        case .shiftG: return "43"
+        case .sto: return "44"
+        case .rcl: return "45"
+        case .dot: return "48"
+        case .chs: return "49"
+        default: return "40"  // +
+        }
+    }
+
     /// Value of the key when used as a digit or register address (0–15).
     var digit: Int? {
         switch self {
@@ -46,6 +78,7 @@ struct LCD: Equatable {
     var g = false
     var carry = false
     var outOfRange = false
+    var prgm = false
 
     /// Plain-text rendering with surrounding blanks trimmed, e.g. `"-1 d"` or `"00000000 .b"`.
     var text: String {
@@ -84,10 +117,18 @@ struct Calculator: Codable, Equatable {
     enum Prefix: String, Codable { case none, f, g }
     enum Pending: String, Codable {
         case none, sto, rcl, stoDot, rclDot, window, setFlag, clearFlag, testFlag, float
+        case gsb, gto, gotoLine, label
     }
     enum Transient: Codable, Equatable {
         case show(Base)
         case text(String)
+        /// The current program line, as shown briefly after BST in Run mode.
+        case line
+    }
+
+    /// One program line: the keystrokes that make up a single instruction.
+    struct Instruction: Codable, Equatable {
+        var keys: [Key]
     }
 
     struct CalcError: Error { let code: Int }
@@ -113,6 +154,20 @@ struct Calculator: Codable, Equatable {
     var floatDecimals = 4
     var scientific = false
     var floatEntry = FloatEntry()
+
+    /// Program memory. Line 000 is the top of memory; line n holds `program[n - 1]`.
+    var program: [Instruction] = []
+    /// The current line: shown in Program mode, and the next to execute in Run mode.
+    var pc = 0
+    var returnStack: [Int] = []
+    var programMode = false
+    var running = false
+    /// Set by PSE so the app can hold the display for a moment before continuing.
+    var pausing = false
+    /// Keys of the instruction being keyed in, in Program mode.
+    var entryKeys: [Key] = []
+    /// Digits keyed so far for GTO . nnn in Run mode.
+    var lineDigits: [Int] = []
 
     var entering = false
     var liftEnabled = true
@@ -177,6 +232,7 @@ struct Calculator: Codable, Equatable {
     @discardableResult
     mutating func press(_ key: Key) -> Bool {
         transient = nil
+        pausing = false
         if key == .on {
             isOn.toggle()
             prefix = .none
@@ -189,8 +245,19 @@ struct Calculator: Codable, Equatable {
             error = nil
             prefix = .none
             pending = .none
+            entryKeys = []
             return true
         }
+        if running {  // any key halts a running program
+            running = false
+            return true
+        }
+        return programMode ? programPress(key) : keyboard(key)
+    }
+
+    /// Run-mode handling of one key, also used to execute ordinary program instructions.
+    @discardableResult
+    mutating func keyboard(_ key: Key) -> Bool {
         if key == .shiftF || key == .shiftG {
             prefix = key == .shiftF ? .f : .g
             pending = .none
@@ -220,7 +287,7 @@ struct Calculator: Codable, Equatable {
 
     /// Handles the key that completes a multi-key sequence (STO 5, WINDOW 2, SF 4…).
     /// Returns false if the key doesn't belong to the sequence.
-    private mutating func resolve(_ pend: Pending, _ key: Key) throws -> Bool {
+    mutating func resolve(_ pend: Pending, _ key: Key) throws -> Bool {
         switch pend {
         case .none:
             return false
@@ -242,10 +309,12 @@ struct Calculator: Codable, Equatable {
             } else {
                 return false
             }
+            _ = try checkRegister(index)
             if storing { registers[index] = x; finish() } else { try recall(registers[index]) }
             return true
         case .stoDot, .rclDot:
             guard let d = key.digit else { return false }
+            _ = try checkRegister(16 + d)
             if pend == .stoDot { registers[16 + d] = x; finish() } else { try recall(registers[16 + d]) }
             return true
         case .float:
@@ -268,10 +337,38 @@ struct Calculator: Codable, Equatable {
             if pend == .setFlag { flags[d] = true }
             if pend == .clearFlag { flags[d] = false }
             return true
+        case .gsb, .gto:
+            if pend == .gto, key == .dot {
+                lineDigits = []
+                pending = .gotoLine
+                return true
+            }
+            guard let label = try labelNumber(for: key) else { return false }
+            let line = try findLabel(label, from: pc)
+            finish()
+            pc = line
+            if pend == .gsb {
+                returnStack = []
+                running = true
+            }
+            return true
+        case .gotoLine:
+            guard let d = key.digit, d < 10 else { return false }
+            lineDigits.append(d)
+            guard lineDigits.count == 3 else {
+                pending = .gotoLine
+                return true
+            }
+            let line = lineDigits.reduce(0) { $0 * 10 + $1 }
+            guard line <= program.count else { throw CalcError(code: 4) }
+            pc = line
+            return true
+        case .label:
+            return key.digit != nil  // LBL does nothing from the keyboard
         }
     }
 
-    private mutating func plain(_ key: Key) throws -> Bool {
+    mutating func plain(_ key: Key) throws -> Bool {
         if let d = key.digit { return floatMode ? enterFloatDigit(d) : enterDigit(d) }
         if floatMode, try floatPlain(key) { return true }
         switch key {
@@ -318,7 +415,15 @@ struct Calculator: Codable, Equatable {
             finish()
         case .sto: pending = .sto
         case .rcl: pending = .rcl
-        default: return false  // GSB, GTO, R/S, SST — programming; "." outside Floating Point mode
+        case .gsb: pending = .gsb
+        case .gto: pending = .gto
+        case .rs:
+            finish()
+            running = true
+        case .sst:
+            finish()
+            step()
+        default: return false  // "." outside Floating Point mode
         }
         return true
     }
@@ -329,9 +434,10 @@ struct Calculator: Codable, Equatable {
     private static let floatActiveG: Set<Key> = [
         .d8, .oct, .bin, .d4, .d5, .d6, .rollDown, .bsp, .enter,
         .d1, .d2, .d3, .subtract, .d0, .dot, .chs, .add,
+        .gsb, .gto, .hex, .dec, .rs, .sst, .swap,
     ]
 
-    private mutating func fShifted(_ key: Key) throws -> Bool {
+    mutating func fShifted(_ key: Key) throws -> Bool {
         // Bit manipulation, logic, and display control are not active in Floating Point mode.
         if floatMode, !Self.floatActiveF.contains(key) { return false }
         switch key {
@@ -367,7 +473,9 @@ struct Calculator: Codable, Equatable {
             _ = try bitNumber()
             lastX = x
             drop(result: y)
-        case .rollDown: break  // CLEAR PRGM — no program memory yet
+        case .rollDown:  // CLEAR PRGM — in Run mode this only returns to the top of memory
+            pc = 0
+            returnStack = []
         case .swap: registers = [UInt64](repeating: 0, count: Calculator.registerCount)
         case .bsp:  // CLEAR PREFIX — prefix already cancelled; shows the full mantissa in Floating Point mode
             if floatMode, let value = DecimalFloat(word: x) {
@@ -378,7 +486,7 @@ struct Calculator: Codable, Equatable {
         case .d2: complement = .twos
         case .d3: complement = .unsigned
         case .sto: try setWordSize()
-        case .d0: transient = .text("P-0 r-\(String(format: "%03d", Calculator.registerCount))")
+        case .d0: transient = .text(memoryText)
         case .dot: transient = .text(statusText)
         case .rcl: pending = .float
         case .chs:  // EEX
@@ -389,7 +497,7 @@ struct Calculator: Codable, Equatable {
         return true
     }
 
-    private mutating func gShifted(_ key: Key) throws -> Bool {
+    mutating func gShifted(_ key: Key) throws -> Bool {
         if floatMode, !Self.floatActiveG.contains(key) { return false }
         switch key {
         case .a:  // LJ
@@ -463,49 +571,62 @@ struct Calculator: Codable, Equatable {
             if windowOffset + 8 < digitString(x, base).digits.count { windowOffset += 1 }
         case .d1, .d2, .d3, .subtract, .d0, .dot, .chs, .add:
             break  // conditional tests have no effect outside a program
-        default: return false  // RTN, LBL, DSZ, ISZ, P/R, BST, PSE
+        case .gsb:  // RTN
+            pc = 0
+            returnStack = []
+        case .gto: pending = .label  // LBL
+        case .hex: _ = try countIndex(by: -1)  // DSZ
+        case .dec: _ = try countIndex(by: 1)  // ISZ
+        case .rs:  // P/R
+            programMode = true
+            entryKeys = []
+        case .sst:  // BST
+            pc = pc == 0 ? program.count : pc - 1
+            transient = .line
+        case .swap: break  // PSE
+        default: return false
         }
         return true
     }
 
     // MARK: - Stack
 
-    private mutating func finish() {
+    mutating func finish() {
         entering = false
         liftEnabled = true
         windowOffset = 0
     }
 
-    private mutating func lift() {
+    mutating func lift() {
         t = z
         z = y
         y = x
     }
 
-    private mutating func push(_ value: UInt64) {
+    mutating func push(_ value: UInt64) {
         if liftEnabled { lift() }
         x = value
     }
 
-    private mutating func drop(result: UInt64) {
+    mutating func drop(result: UInt64) {
         x = result & mask
         y = z
         z = t
         finish()
     }
 
-    private mutating func unary(_ result: UInt64) {
+    mutating func unary(_ result: UInt64) {
         lastX = x
         x = result & mask
         finish()
     }
 
-    private mutating func binary(_ result: UInt64) {
+    mutating func binary(_ result: UInt64) {
         lastX = x
         drop(result: result)
     }
 
-    private mutating func enterDigit(_ d: Int) -> Bool {
+    mutating func enterDigit(_ d: Int) -> Bool {
         let radix = UInt64(base.rawValue)
         guard d < base.rawValue else { return false }
         if entering {
@@ -522,24 +643,28 @@ struct Calculator: Codable, Equatable {
         return true
     }
 
-    private mutating func setBase(_ newBase: Base) {
+    mutating func setBase(_ newBase: Base) {
         if floatMode { leaveFloatMode() }
         base = newBase
         finish()
     }
 
-    private func indirectIndex() throws -> Int {
+    func indirectIndex() throws -> Int {
         if floatMode {
-            guard let index = try floatValue(indexRegister).integerPart, index < Calculator.registerCount else {
-                throw CalcError(code: 3)
-            }
-            return index
+            guard let index = try floatValue(indexRegister).integerPart else { throw CalcError(code: 3) }
+            return try checkRegister(index)
         }
         guard indexRegister < UInt64(Calculator.registerCount) else { throw CalcError(code: 3) }
-        return Int(indexRegister)
+        return try checkRegister(Int(indexRegister))
     }
 
-    private mutating func recall(_ word: UInt64) throws {
+    /// Error 3 if the register doesn't exist, including when program lines have taken its memory.
+    func checkRegister(_ index: Int) throws -> Int {
+        guard index < min(Calculator.registerCount, availableRegisters) else { throw CalcError(code: 3) }
+        return index
+    }
+
+    mutating func recall(_ word: UInt64) throws {
         try checkFloatFormat(word)
         push(word & mask)
         finish()
@@ -548,17 +673,17 @@ struct Calculator: Codable, Equatable {
     // MARK: - Floating Point mode
 
     /// Error 6 if a register word isn't in floating-point format while in Floating Point mode.
-    private func checkFloatFormat(_ word: UInt64) throws {
+    func checkFloatFormat(_ word: UInt64) throws {
         if floatMode { _ = try floatValue(word) }
     }
 
-    private func floatValue(_ word: UInt64) throws -> DecimalFloat {
+    func floatValue(_ word: UInt64) throws -> DecimalFloat {
         guard let value = DecimalFloat(word: word) else { throw CalcError(code: 6) }
         return value
     }
 
     /// f FLOAT n: sets the display format and, from Integer mode, converts y × 2^x into X.
-    private mutating func setFloat(decimals: Int, scientific: Bool) {
+    mutating func setFloat(decimals: Int, scientific: Bool) {
         if !floatMode {
             let (yNegative, yMagnitude) = signMagnitude(y)
             let (xNegative, xMagnitude) = signMagnitude(x)
@@ -580,7 +705,7 @@ struct Calculator: Codable, Equatable {
     }
 
     /// Returning to Integer mode: X becomes y × 2^x with a 32-bit mantissa in Y and the exponent in X.
-    private mutating func leaveFloatMode() {
+    mutating func leaveFloatMode() {
         let value = DecimalFloat(word: x) ?? .zero
         let (mantissa, exponent) = value.binaryParts
         floatMode = false
@@ -590,7 +715,7 @@ struct Calculator: Codable, Equatable {
     }
 
     /// Unshifted keys that behave differently in Floating Point mode. Returns false to fall through.
-    private mutating func floatPlain(_ key: Key) throws -> Bool {
+    mutating func floatPlain(_ key: Key) throws -> Bool {
         switch key {
         case .add, .subtract, .multiply, .divide:
             let a = try floatValue(y)
@@ -645,7 +770,7 @@ struct Calculator: Codable, Equatable {
         return true
     }
 
-    private mutating func beginFloatEntry() {
+    mutating func beginFloatEntry() {
         guard !entering else { return }
         push(0)
         floatEntry = FloatEntry()
@@ -653,12 +778,12 @@ struct Calculator: Codable, Equatable {
         liftEnabled = true
     }
 
-    private mutating func updateFloatEntry() {
+    mutating func updateFloatEntry() {
         x = floatEntry.value.word
         liftEnabled = true
     }
 
-    private mutating func enterFloatDigit(_ d: Int) -> Bool {
+    mutating func enterFloatDigit(_ d: Int) -> Bool {
         guard d <= 9 else { return false }
         if entering, floatEntry.exponent == nil, floatEntry.digitCount >= 10 { return false }
         beginFloatEntry()
@@ -674,7 +799,7 @@ struct Calculator: Codable, Equatable {
     }
 
     /// EEX. Refused when the mantissa has more than seven integer digits or is below 0.000001.
-    private mutating func enterExponent() -> Bool {
+    mutating func enterExponent() -> Bool {
         if entering {
             guard floatEntry.exponent == nil else { return true }
             let value = floatEntry.value
@@ -694,9 +819,9 @@ struct Calculator: Codable, Equatable {
 
     // MARK: - Arithmetic
 
-    private enum Arithmetic { case add, subtract, multiply, divide, remainder }
+    enum Arithmetic { case add, subtract, multiply, divide, remainder }
 
-    private mutating func arithmetic(_ op: Arithmetic) throws {
+    mutating func arithmetic(_ op: Arithmetic) throws {
         let a = y
         let b = x
         let (aNeg, aMag) = signMagnitude(a)
@@ -746,7 +871,7 @@ struct Calculator: Codable, Equatable {
     }
 
     /// DBL×: X × Y, double-word product returned with the high word in X and the low word in Y.
-    private mutating func doubleMultiply() {
+    mutating func doubleMultiply() {
         let (aNeg, aMag) = signMagnitude(y)
         let (bNeg, bMag) = signMagnitude(x)
         let product = UInt128(aMag) * UInt128(bMag)
@@ -759,7 +884,7 @@ struct Calculator: Codable, Equatable {
     }
 
     /// DBL÷ / DBLR: double-word dividend in Y (high) and Z (low), divisor in X.
-    private mutating func doubleDivide(remainder: Bool) throws {
+    mutating func doubleDivide(remainder: Bool) throws {
         let (dNeg, dMag) = signMagnitude(x)
         guard dMag != 0 else { throw CalcError(code: 0) }
         let bits = UInt128(y) << UInt128(wordSize) | UInt128(z)
@@ -786,7 +911,7 @@ struct Calculator: Codable, Equatable {
 
     private var doubleMask: UInt128 { wordSize == 64 ? ~0 : (1 << UInt128(2 * wordSize)) - 1 }
 
-    private func encodeDouble(negative: Bool, magnitude: UInt128) -> UInt128 {
+    func encodeDouble(negative: Bool, magnitude: UInt128) -> UInt128 {
         guard negative else { return magnitude & doubleMask }
         switch complement {
         case .twos, .unsigned: return (0 &- magnitude) & doubleMask
@@ -794,7 +919,7 @@ struct Calculator: Codable, Equatable {
         }
     }
 
-    private func decodeDouble(_ bits: UInt128) -> (negative: Bool, magnitude: UInt128) {
+    func decodeDouble(_ bits: UInt128) -> (negative: Bool, magnitude: UInt128) {
         let sign: UInt128 = 1 << UInt128(2 * wordSize - 1)
         guard complement != .unsigned, bits & sign != 0 else { return (false, bits) }
         return complement == .twos
@@ -804,9 +929,9 @@ struct Calculator: Codable, Equatable {
 
     // MARK: - Bit operations
 
-    private enum Shift { case sl, sr, asr, rl, rr, rlc, rrc }
+    enum Shift { case sl, sr, asr, rl, rr, rlc, rrc }
 
-    private func shifted(_ v: UInt64, _ op: Shift, carry: Bool) -> (UInt64, Bool) {
+    func shifted(_ v: UInt64, _ op: Shift, carry: Bool) -> (UInt64, Bool) {
         let msb = v & signBit != 0
         let lsb = v & 1 != 0
         let top = UInt64(wordSize - 1)
@@ -821,14 +946,14 @@ struct Calculator: Codable, Equatable {
         }
     }
 
-    private mutating func shift(_ op: Shift) {
+    mutating func shift(_ op: Shift) {
         let (result, carry) = shifted(x, op, carry: flags[4])
         flags[4] = carry
         unary(result)
     }
 
     /// RLn / RRn / RLCn / RRCn: rotate Y by |X| bits.
-    private mutating func shiftN(_ op: Shift) throws {
+    mutating func shiftN(_ op: Shift) throws {
         let count = signMagnitude(x).magnitude
         let limit = (op == .rlc || op == .rrc) ? wordSize + 1 : wordSize
         guard count <= UInt64(limit) else { throw CalcError(code: 2) }
@@ -839,33 +964,33 @@ struct Calculator: Codable, Equatable {
         binary(word)
     }
 
-    private mutating func maskOp(left: Bool) throws {
+    mutating func maskOp(left: Bool) throws {
         let count = signMagnitude(x).magnitude
         guard count <= UInt64(wordSize) else { throw CalcError(code: 2) }
         let right: UInt64 = count == 0 ? 0 : (count == 64 ? ~0 : (1 << count) - 1)
         unary(left && count > 0 ? right << (UInt64(wordSize) - count) : right)
     }
 
-    private func bitNumber() throws -> UInt64 {
+    func bitNumber() throws -> UInt64 {
         let bit = signMagnitude(x).magnitude
         guard bit < UInt64(wordSize) else { throw CalcError(code: 2) }
         return bit
     }
 
-    private mutating func bitOp(set: Bool) throws {
+    mutating func bitOp(set: Bool) throws {
         let bit = try bitNumber()
         binary(set ? y | (1 << bit) : y & ~(1 << bit))
     }
 
-    private mutating func setWordSize() throws {
+    mutating func setWordSize() throws {
         let requested = signMagnitude(x).magnitude
         guard requested <= 64 else { throw CalcError(code: 2) }
         wordSize = requested == 0 ? 64 : Int(requested)
+        lastX = x & mask  // LSTx after WSIZE brings the word size back
         x = y & mask
         y = z & mask
         z = t & mask
         t &= mask
-        lastX &= mask
         finish()
     }
 
@@ -890,7 +1015,7 @@ struct Calculator: Codable, Equatable {
         return (false, s)
     }
 
-    private func numberCells(_ value: UInt64, _ base: Base, offset: Int) -> [LCD.Cell] {
+    func numberCells(_ value: UInt64, _ base: Base, offset: Int) -> [LCD.Cell] {
         var cells = [LCD.Cell](repeating: LCD.Cell(), count: LCD.cellCount)
         let (negative, digitText) = digitString(value, base)
         // Hex digits b and d are shown lowercase on a seven-segment display.
@@ -913,6 +1038,7 @@ struct Calculator: Codable, Equatable {
     var lcd: LCD {
         var display = LCD()
         guard isOn else { return display }
+        display.prgm = programMode
         display.f = prefix == .f
         display.g = prefix == .g
         display.carry = flags[4]
@@ -924,8 +1050,11 @@ struct Calculator: Codable, Equatable {
         } else if case .text(let message) = transient {
             text = message
         }
+        if text == nil, running { text = "running" }
         if let text {
             for (i, ch) in text.prefix(LCD.cellCount - 1).enumerated() { display.cells[i + 1].char = ch }
+        } else if programMode || transient == .line {
+            display.cells = lineCells(pc)
         } else if case .show(let shownBase) = transient {
             display.cells = numberCells(x, shownBase, offset: 0)
         } else if floatMode {

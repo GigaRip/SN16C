@@ -375,4 +375,182 @@ struct CalculatorTests {
         #expect(!hexDigit && !shiftLeft && !bitCount)
         #expect(calc.lcd.text == "3.")
     }
+
+    // MARK: - Programming
+
+    /// Keys in the manual's concatenation program (p. 74) under label A.
+    private func loadConcatenationProgram(into calc: inout Calculator) {
+        press(.shiftG, .rs, on: &calc)  // P/R
+        press(.shiftF, .rollDown, on: &calc)  // CLEAR PRGM
+        press(.shiftG, .gto, .a, on: &calc)  // LBL A
+        press(.hex, .d2, .d0, on: &calc)
+        press(.shiftF, .sto, on: &calc)  // WSIZE
+        press(.shiftG, .enter, on: &calc)  // LSTx
+        press(.shiftF, .b, on: &calc)  // SR
+        press(.shiftF, .e, on: &calc)  // RLn
+        press(.shiftF, .add, on: &calc)  // OR
+        press(.shiftG, .gsb, on: &calc)  // RTN
+    }
+
+    /// Manual pp. 73–75: line displays while keying in, then the result of running it.
+    @Test func programEntryAndRun() {
+        var calc = Calculator()
+        press(.shiftG, .rs, on: &calc)
+        #expect(calc.lcd.text == "000-")
+        #expect(calc.lcd.prgm)
+        press(.shiftG, .gto, .a, on: &calc)
+        #expect(calc.lcd.text == "001-43,22, A")
+        calc.press(.hex)
+        #expect(calc.lcd.text == "002-    23")
+        calc.press(.d2)
+        #expect(calc.lcd.text == "003-     2")
+        press(.shiftG, .rs, on: &calc)  // back to Run mode; the loader starts from there
+
+        loadConcatenationProgram(into: &calc)
+        #expect(calc.lcd.text == "010- 43 21")
+        press(.sst, .sst, .sst, .sst, .sst, .sst, on: &calc)  // wraps past the end to 000, then on to 005
+        #expect(calc.lcd.text == "005- 42 44")
+        press(.sst, .sst, on: &calc)
+        #expect(calc.lcd.text == "007- 42  b")
+        press(.shiftG, .rs, on: &calc)
+        #expect(!calc.lcd.prgm)
+
+        type("FFFE", into: &calc)
+        calc.press(.enter)
+        type("DDDC", into: &calc)
+        press(.gsb, .a, on: &calc)
+        #expect(calc.lcd.text == "running")
+        calc.run()
+        #expect(calc.lcd.text == "dddCFFFE h")
+        #expect(calc.wordSize == 32)
+        #expect(calc.pc == 0)
+    }
+
+    /// Manual pp. 84–85: edit the word size from 20 hex to 8, then single-step it.
+    @Test func programEditingAndSingleStep() {
+        var calc = Calculator()
+        loadConcatenationProgram(into: &calc)
+        press(.gto, .dot, .d0, .d0, .d4, on: &calc)
+        #expect(calc.lcd.text == "004-     0")
+        press(.bsp, .bsp, on: &calc)
+        #expect(calc.lcd.text == "002-    23")
+        calc.press(.d8)
+        #expect(calc.lcd.text == "003-     8")
+        #expect(calc.program.count == 9)
+        press(.shiftG, .rs, on: &calc)
+
+        type("4", into: &calc)
+        press(.shiftF, .sto, on: &calc)  // word size 4
+        type("7", into: &calc)
+        calc.press(.enter)
+        type("6", into: &calc)
+        press(.gto, .a, on: &calc)
+        #expect(calc.pc == 1)
+        for _ in 0..<7 { calc.press(.sst) }
+        #expect(calc.lcd.text == "60 h")  // after RLn
+        calc.press(.sst)
+        #expect(calc.lcd.text == "67 h")
+        #expect(calc.wordSize == 8)
+        calc.press(.sst)  // RTN
+        #expect(calc.pc == 0)
+    }
+
+    /// Manual pp. 91–93: checksum of ten registers using RCL (i), a DSZ loop and the carry.
+    @Test func programChecksumLoop() {
+        var calc = Calculator()
+        press(.shiftG, .rs, on: &calc)
+        press(.shiftG, .gto, .d, on: &calc)  // LBL D
+        press(.shiftF, .d3, .d4, on: &calc)  // UNSGN, 4
+        press(.shiftF, .sto, on: &calc)  // WSIZE
+        press(.hex, .a, .sto, .sst, on: &calc)  // HEX, A, STO I
+        press(.d0, .enter, on: &calc)
+        press(.shiftG, .gto, .d0, on: &calc)  // LBL 0
+        press(.rcl, .rs, on: &calc)  // RCL (i)
+        #expect(calc.lcd.text == "011- 45 31")
+        press(.shiftG, .d7, .add, .swap, .d0, on: &calc)  // #B, +, x≷y, 0
+        press(.shiftG, .c, .add, .swap, on: &calc)  // RLC, +, x≷y
+        press(.shiftG, .hex, on: &calc)  // DSZ
+        press(.gto, .d0, on: &calc)
+        #expect(calc.lcd.text == "020- 22  0")
+        press(.shiftG, .gsb, on: &calc)  // RTN
+        press(.shiftG, .rs, on: &calc)
+
+        press(.shiftF, .d3, .d4, on: &calc)
+        press(.shiftF, .sto, on: &calc)
+        let values: [(Key, Key)] = [
+            (.a, .d1), (.d7, .d2), (.b, .d3), (.d1, .d4), (.d3, .d5),
+            (.d, .d6), (.a, .d7), (.d2, .d8), (.d, .d9), (.d6, .a),
+        ]
+        for (value, register) in values { press(value, .sto, register, on: &calc) }
+
+        press(.gsb, .d, on: &calc)
+        calc.run()
+        #expect(calc.error == nil)
+        #expect(calc.lcd.text == "6 h")
+        calc.press(.swap)
+        #expect(calc.lcd.text == "1 h")
+    }
+
+    @Test func programConditionalsAndSubroutines() {
+        var calc = Calculator()
+        calc.press(.dec)
+        press(.shiftG, .rs, on: &calc)
+        // LBL 1: count X down to zero, calling LBL 2 (adds one to R0) each time round.
+        press(.shiftG, .gto, .d1, on: &calc)
+        press(.gsb, .d2, on: &calc)
+        press(.d1, .subtract, on: &calc)
+        press(.shiftG, .dot, on: &calc)  // x≠0
+        press(.gto, .d1, on: &calc)
+        press(.rcl, .d0, on: &calc)
+        press(.shiftG, .gsb, on: &calc)  // RTN
+        press(.shiftG, .gto, .d2, on: &calc)
+        press(.rcl, .d0, .d1, .add, .sto, .d0, on: &calc)
+        press(.shiftG, .rollDown, on: &calc)  // R↑ … then R↓ to drop the sum again
+        press(.rollDown, .rollDown, on: &calc)
+        press(.shiftG, .gsb, on: &calc)
+        press(.shiftG, .rs, on: &calc)
+
+        type("5", into: &calc)
+        press(.gsb, .d1, on: &calc)
+        calc.run()
+        #expect(calc.error == nil)
+        #expect(calc.registers[0] == 5)
+        #expect(calc.lcd.text == "5 d")
+
+        // A missing label is Error 4; any key clears it.
+        press(.gsb, .f, on: &calc)
+        #expect(calc.lcd.text == "Error 4")
+        calc.press(.enter)
+    }
+
+    @Test func programSubroutineDepthAndStop() {
+        var calc = Calculator()
+        press(.shiftG, .rs, on: &calc)
+        press(.shiftG, .gto, .d1, on: &calc)
+        press(.gsb, .d1, on: &calc)  // calls itself for ever
+        press(.shiftG, .gto, .d2, on: &calc)
+        press(.d7, .rs, .d8, on: &calc)  // R/S in the middle
+        press(.shiftG, .rs, on: &calc)
+
+        press(.gsb, .d1, on: &calc)
+        calc.run()
+        #expect(calc.lcd.text == "Error 5")
+        calc.press(.enter)
+
+        press(.gsb, .d2, on: &calc)
+        calc.run()
+        #expect(calc.lcd.text == "7 h")
+        calc.press(.rs)  // resume after the stop
+        calc.run()
+        #expect(calc.lcd.text == "8 h")
+    }
+
+    @Test func programMemoryAllocation() {
+        var calc = Calculator()
+        press(.shiftF, .d0, on: &calc)
+        #expect(calc.lcd.text == "P-0 r-101")
+        press(.shiftG, .rs, .d1, on: &calc)
+        press(.shiftF, .d0, on: &calc)
+        #expect(calc.lcd.text == "P-6 r-098")
+    }
 }

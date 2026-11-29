@@ -8,12 +8,17 @@ final class CalculatorModel {
 
     private(set) var calculator: Calculator
     private var transientTask: Task<Void, Never>?
+    private var runTask: Task<Void, Never>?
 
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.storageKey),
            let saved = try? JSONDecoder().decode(Calculator.self, from: data) {
             calculator = saved
             calculator.transient = nil
+            // Like the real machine, it always wakes up in Run mode with nothing running.
+            calculator.programMode = false
+            calculator.running = false
+            calculator.entryKeys = []
         } else {
             calculator = Calculator()
         }
@@ -22,6 +27,7 @@ final class CalculatorModel {
     func press(_ key: Key) {
         if !calculator.press(key) { NSSound.beep() }
         save()
+        runProgramIfNeeded()
 
         // SHOW / STATUS / MEM stay up briefly, standing in for holding the key down.
         transientTask?.cancel()
@@ -31,6 +37,30 @@ final class CalculatorModel {
                 guard !Task.isCancelled else { return }
                 self?.calculator.transient = nil
             }
+        }
+    }
+
+    /// Steps a running program in small batches so the display stays live and any key can stop it.
+    private func runProgramIfNeeded() {
+        runTask?.cancel()
+        guard calculator.running else { return }
+        runTask = Task { @MainActor [weak self] in
+            while let self, self.calculator.running, !Task.isCancelled {
+                for _ in 0..<25 where self.calculator.running && !self.calculator.pausing {
+                    self.calculator.step()
+                }
+                if self.calculator.pausing {
+                    // PSE: show X for about a second.
+                    self.calculator.running = false
+                    try? await Task.sleep(for: .seconds(1))
+                    guard !Task.isCancelled else { return }
+                    self.calculator.pausing = false
+                    self.calculator.running = true
+                } else {
+                    try? await Task.sleep(for: .milliseconds(15))
+                }
+            }
+            self?.save()
         }
     }
 

@@ -52,13 +52,14 @@ struct LCDView: View {
         "5": "acdfg", "6": "acdefg", "7": "abc", "8": "abcdefg", "9": "abcdfg",
         "A": "abcefg", "b": "cdefg", "C": "adef", "d": "bcdeg", "E": "adefg",
         "F": "aefg", "h": "cefg", "o": "cdeg", "r": "eg", "P": "abefg", "-": "g",
+        "u": "cde", "n": "ceg", "i": "c", "g": "abcdfg",
     ]
 
     /// Annunciator labels with their left edge in millimetres from the first digit.
     private var annunciators: [(label: String, on: Bool, x: CGFloat)] {
         [
             ("f", lcd.f, 11.5), ("g", lcd.g, 15.2), ("G", lcd.outOfRange, 29.1),
-            ("C", lcd.carry, 43.8), ("PRGM", false, 47.6),
+            ("C", lcd.carry, 43.8), ("PRGM", lcd.prgm, 46.2),
         ]
     }
 
