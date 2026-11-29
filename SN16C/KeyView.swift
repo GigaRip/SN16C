@@ -59,6 +59,141 @@ enum Legend {
     }
 }
 
+/// A legend laid out from markup. Besides the text styles handled by `Legend.text`,
+/// three symbols are drawn as shapes because no system font has the Voyager forms:
+/// `≷` (exchange), `↓` / `↑` (solid arrows) and `√{x}` (a radical with its bar).
+struct LegendText: View {
+    let markup: String
+    let size: CGFloat
+    var weight: Legend.Weight = .regular
+
+    private enum Piece {
+        case text(String)
+        case exchange
+        case arrow(up: Bool)
+        case radical(String)
+    }
+
+    private var pieces: [Piece] {
+        var result: [Piece] = []
+        var run = ""
+        var rest = Substring(markup)
+        func flush() {
+            if !run.isEmpty { result.append(.text(run)) }
+            run = ""
+        }
+        while let character = rest.first {
+            rest = rest.dropFirst()
+            switch character {
+            case "≷":
+                flush()
+                result.append(.exchange)
+            case "↓", "↑":
+                flush()
+                result.append(.arrow(up: character == "↑"))
+            case "√":
+                flush()
+                // The radical covers the group that follows it.
+                if rest.first == "{", let close = rest.firstIndex(of: "}") {
+                    result.append(.radical(String(rest[...close])))
+                    rest = rest[rest.index(after: close)...]
+                } else {
+                    result.append(.radical(""))
+                }
+            default:
+                run.append(character)
+            }
+        }
+        flush()
+        return result
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
+                switch piece {
+                case .text(let text):
+                    Text(Legend.text(text, size: size, weight: weight))
+                case .exchange:
+                    ExchangeGlyph()
+                        .stroke(.foreground, style: StrokeStyle(lineWidth: size * 0.085, lineJoin: .miter))
+                        .frame(width: size * 0.46, height: size * 0.80)
+                        .padding(.horizontal, size * 0.10)
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] - size * 0.04 }
+                case .arrow(let up):
+                    ArrowGlyph(up: up)
+                        .fill(.foreground)
+                        .frame(width: size * 0.50, height: size * 0.72)
+                        .padding(.leading, size * 0.08)
+                case .radical(let text):
+                    Text(Legend.text(text, size: size, weight: weight))
+                        .padding(.leading, size * 0.50)
+                        .padding(.trailing, size * 0.04)
+                        .overlay(
+                            RadicalGlyph()
+                                .stroke(.foreground, style: StrokeStyle(lineWidth: size * 0.075, lineJoin: .miter)))
+                }
+            }
+        }
+    }
+}
+
+/// The exchange sign: a "greater than" stacked over a "less than".
+private struct ExchangeGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let half = rect.height * 0.42
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + half / 2))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + half))
+        path.move(to: CGPoint(x: rect.maxX, y: rect.maxY - half))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - half / 2))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        return path
+    }
+}
+
+/// A short thick stem with a broad solid head, standing on the baseline.
+private struct ArrowGlyph: Shape {
+    let up: Bool
+
+    func path(in rect: CGRect) -> Path {
+        let stem = rect.width * 0.34
+        let neck = rect.height * 0.46  // where the head meets the stem, measured from the tail
+        var path = Path()
+        path.addLines([
+            CGPoint(x: rect.midX - stem / 2, y: rect.minY),
+            CGPoint(x: rect.midX + stem / 2, y: rect.minY),
+            CGPoint(x: rect.midX + stem / 2, y: rect.minY + neck),
+            CGPoint(x: rect.maxX, y: rect.minY + neck),
+            CGPoint(x: rect.midX, y: rect.maxY),
+            CGPoint(x: rect.minX, y: rect.minY + neck),
+            CGPoint(x: rect.midX - stem / 2, y: rect.minY + neck),
+        ])
+        path.closeSubpath()
+        guard up else { return path }
+        return path.applying(
+            CGAffineTransform(translationX: 0, y: rect.minY + rect.maxY).scaledBy(x: 1, y: -1))
+    }
+}
+
+/// A radical sign whose bar runs over the text it is laid on top of.
+/// Proportions assume the serif italic line box that `Legend.text` produces for `{x}`.
+private struct RadicalGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        let h = rect.height
+        let bar = rect.minY + h * 0.27
+        let foot = rect.minY + h * 0.80
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY + h * 0.58))
+        path.addLine(to: CGPoint(x: rect.minX + h * 0.09, y: rect.minY + h * 0.54))
+        path.addLine(to: CGPoint(x: rect.minX + h * 0.19, y: foot))
+        path.addLine(to: CGPoint(x: rect.minX + h * 0.34, y: bar))
+        path.addLine(to: CGPoint(x: rect.maxX, y: bar))
+        return path
+    }
+}
+
 /// A key with its gold f-legend above it.
 struct KeyCell: View {
     let spec: KeySpec
@@ -66,7 +201,7 @@ struct KeyCell: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(Legend.text(spec.fLabel ?? " ", size: 11.5, weight: .medium))
+            LegendText(markup: spec.fLabel ?? " ", size: 11.5, weight: .medium)
                 .foregroundStyle(Palette.gold)
                 .fixedSize()
                 .frame(width: Metrics.keyWidth, height: Metrics.legendHeight - 4, alignment: .bottom)
@@ -166,7 +301,7 @@ private struct KeyCapStyle: ButtonStyle {
                     LinearGradient(
                         colors: [colors.frontTop, colors.frontBottom], startPoint: .top, endPoint: .bottom)
                     if let gLabel = spec.gLabel {
-                        Text(Legend.text(gLabel, size: 11, weight: .medium))
+                        LegendText(markup: gLabel, size: 11, weight: .medium)
                             .foregroundStyle(Palette.blue)
                             .fixedSize()
                     }
@@ -194,7 +329,7 @@ private struct KeyCapStyle: ButtonStyle {
                 .foregroundStyle(colors.legend)
                 .offset(y: -1)
         default:
-            Text(Legend.text(spec.label, size: plainSize))
+            LegendText(markup: spec.label, size: plainSize)
                 .foregroundStyle(colors.legend)
                 .fixedSize()
         }
