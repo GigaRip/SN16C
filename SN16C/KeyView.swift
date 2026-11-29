@@ -1,0 +1,235 @@
+import SwiftUI
+
+/// Builds styled legend text from the markup used in `KeyLayout`:
+/// `{x}` italic serif variable, `|I|` upright serif letter, `[n]` subscript.
+enum Legend {
+    enum Weight {
+        case regular, medium, bold
+
+        var fontName: String {
+            switch self {
+            case .regular: "HelveticaNeue"
+            case .medium: "HelveticaNeue-Medium"
+            case .bold: "HelveticaNeue-Bold"
+            }
+        }
+    }
+
+    static func text(_ markup: String, size: CGFloat, weight: Weight = .regular) -> AttributedString {
+        var result = AttributedString()
+        var run = ""
+        var style: Character = " "
+
+        func flush() {
+            guard !run.isEmpty else { return }
+            var piece = AttributedString(run)
+            switch style {
+            case "{":
+                // Serif italics have a smaller x-height, so they are set larger to match.
+                piece.font = .custom("TimesNewRomanPS-BoldItalicMT", size: size * 1.3)
+            case "|":
+                piece.font = .custom("TimesNewRomanPSMT", size: size * 1.1)
+            case "[":
+                piece.font = .custom(weight.fontName, size: size * 0.72)
+                piece.baselineOffset = -size * 0.16
+            default:
+                piece.font = .custom(weight.fontName, size: size)
+            }
+            result += piece
+            run = ""
+        }
+
+        for character in markup {
+            switch character {
+            case "{", "[":
+                flush()
+                style = character
+            case "}", "]":
+                flush()
+                style = " "
+            case "|":
+                flush()
+                style = style == "|" ? " " : "|"
+            default:
+                run.append(character)
+            }
+        }
+        flush()
+        return result
+    }
+}
+
+/// A key with its gold f-legend above it.
+struct KeyCell: View {
+    let spec: KeySpec
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(Legend.text(spec.fLabel ?? " ", size: 11.5, weight: .medium))
+                .foregroundStyle(Palette.gold)
+                .fixedSize()
+                .frame(width: Metrics.keyWidth, height: Metrics.legendHeight - 4, alignment: .bottom)
+                .padding(.bottom, 4)
+            Button(action: action) { Color.clear }
+                .buttonStyle(KeyCapStyle(spec: spec))
+                .frame(
+                    width: Metrics.keyWidth,
+                    height: spec.key == .enter ? Metrics.keyHeight + Metrics.pitchY : Metrics.keyHeight)
+        }
+    }
+}
+
+/// Shades for the faces of a key cap.
+private struct KeyColors {
+    let bevel: Color
+    let face: Color
+    let ridge: Color
+    let frontTop: Color
+    let frontBottom: Color
+    let legend: Color
+
+    static let dark = KeyColors(
+        bevel: Color(white: 0.34), face: Color(white: 0.19), ridge: Color(white: 0.25),
+        frontTop: Color(white: 0.085), frontBottom: Color(white: 0.12), legend: Palette.legend)
+    static let gold = KeyColors(
+        bevel: Color(red: 0.98, green: 0.76, blue: 0.36), face: Color(red: 0.92, green: 0.64, blue: 0.15),
+        ridge: Color(red: 0.95, green: 0.69, blue: 0.22),
+        frontTop: Color(red: 0.80, green: 0.54, blue: 0.10), frontBottom: Color(red: 0.84, green: 0.58, blue: 0.13),
+        legend: .black)
+    static let blue = KeyColors(
+        bevel: Color(red: 0.52, green: 0.78, blue: 0.97), face: Color(red: 0.22, green: 0.60, blue: 0.90),
+        ridge: Color(red: 0.30, green: 0.66, blue: 0.93),
+        frontTop: Color(red: 0.11, green: 0.47, blue: 0.78), frontBottom: Color(red: 0.14, green: 0.51, blue: 0.82),
+        legend: .black)
+}
+
+/// Draws a Voyager key: a recessed well holding a cap with a top face for
+/// the main legend and a slanted front face for the blue g-legend.
+private struct KeyCapStyle: ButtonStyle {
+    let spec: KeySpec
+
+    private static let frontHeight: CGFloat = 19
+    private static let cornerRadius: CGFloat = 4.5
+    private static let wellMargin: CGFloat = 3.5
+
+    private var colors: KeyColors {
+        switch spec.key {
+        case .shiftF: .gold
+        case .shiftG: .blue
+        default: .dark
+        }
+    }
+
+    /// ON has a single face; every other key has a front face, even where it carries no legend.
+    private var hasFront: Bool { spec.key != .on }
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        return ZStack {
+            well
+            cap
+                .offset(y: pressed ? 1.5 : 0)
+                .brightness(pressed ? -0.06 : 0)
+        }
+        .contentShape(Rectangle())
+    }
+
+    private var well: some View {
+        RoundedRectangle(cornerRadius: Self.cornerRadius + Self.wellMargin)
+            .fill(Color.black)
+            .overlay(
+                RoundedRectangle(cornerRadius: Self.cornerRadius + Self.wellMargin)
+                    .stroke(
+                        LinearGradient(
+                            colors: [.black, Color(white: 0.24)], startPoint: .top, endPoint: .bottom),
+                        lineWidth: 1))
+            .padding(-Self.wellMargin)
+    }
+
+    private var cap: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                LinearGradient(
+                    stops: [
+                        .init(color: colors.bevel, location: 0),
+                        .init(color: colors.bevel, location: 0.09),
+                        .init(color: colors.face, location: 0.14),
+                        .init(color: colors.face, location: 0.72),
+                        .init(color: hasFront ? colors.ridge : colors.face, location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom)
+                mainLegend
+            }
+            if hasFront {
+                ZStack {
+                    LinearGradient(
+                        colors: [colors.frontTop, colors.frontBottom], startPoint: .top, endPoint: .bottom)
+                    if let gLabel = spec.gLabel {
+                        Text(Legend.text(gLabel, size: 11, weight: .medium))
+                            .foregroundStyle(Palette.blue)
+                            .fixedSize()
+                    }
+                }
+                .frame(height: Self.frontHeight)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
+    }
+
+    @ViewBuilder private var mainLegend: some View {
+        switch spec.key {
+        case .enter:
+            VStack(spacing: 1) {
+                ForEach(Array(spec.label.enumerated()), id: \.offset) { _, letter in
+                    Text(Legend.text(String(letter), size: 15.5))
+                }
+            }
+            .foregroundStyle(colors.legend)
+        case .shiftF, .shiftG:
+            Text(Legend.text(spec.label, size: 15, weight: .bold))
+                .foregroundStyle(colors.legend)
+        case .add, .subtract, .multiply, .divide:
+            Text(Legend.text(spec.label, size: 23, weight: .bold))
+                .foregroundStyle(colors.legend)
+                .offset(y: -1)
+        default:
+            Text(Legend.text(spec.label, size: plainSize))
+                .foregroundStyle(colors.legend)
+                .fixedSize()
+        }
+    }
+
+    private var plainSize: CGFloat {
+        if spec.label.contains("{") { return 15 }
+        return spec.label.count > 1 ? 15.5 : 20
+    }
+}
+
+/// A gold bracket with its title set into the top line.
+struct GroupBracket: View {
+    let title: String
+
+    var body: some View {
+        ZStack {
+            BracketShape()
+                .stroke(Palette.gold, lineWidth: 1)
+                .padding(.top, 5)
+            Text(Legend.text(title, size: 10, weight: .medium))
+                .foregroundStyle(Palette.gold)
+                .padding(.horizontal, 5)
+                .background(Palette.panel)
+        }
+    }
+}
+
+private struct BracketShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        return path
+    }
+}
