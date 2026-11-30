@@ -8,15 +8,16 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // -----------------------------------------------------------------------------
 //
-// Renders the 1200 × 630 social share card for sn16c.com.
+// Renders the 1200 × 630 social share card for sn16c.com: the name and tagline beside
+// a picture of the calculator.
 //
-// Usage: packaging/render-og-image.swift <icon.png> <output.png>
+// Usage: packaging/render-og-image.swift <screenshot-front.png> <output.png>
 
 import AppKit
 
 let arguments = CommandLine.arguments
-guard arguments.count == 3, let icon = NSImage(contentsOfFile: arguments[1]) else {
-	FileHandle.standardError.write(Data("usage: render-og-image.swift <icon.png> <output.png>\n".utf8))
+guard arguments.count == 3, let calculator = NSImage(contentsOfFile: arguments[1]) else {
+	FileHandle.standardError.write(Data("usage: render-og-image.swift <screenshot-front.png> <output.png>\n".utf8))
 	exit(1)
 }
 
@@ -26,26 +27,39 @@ let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), p
                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
 NSGraphicsContext.saveGraphicsState()
 NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+NSGraphicsContext.current?.imageInterpolation = .high
 
 NSColor.white.setFill()
 NSRect(origin: .zero, size: size).fill()
 
-let iconSize: CGFloat = 300
-icon.draw(in: NSRect(x: 110, y: (size.height - iconSize) / 2, width: iconSize, height: iconSize))
+// The calculator takes the right two thirds, as large as the card allows, with a soft
+// shadow following its rounded corners.
+let calculatorWidth: CGFloat = 770
+let calculatorHeight = calculatorWidth * calculator.size.height / calculator.size.width
+let calculatorRect = NSRect(x: size.width - calculatorWidth - 44, y: (size.height - calculatorHeight) / 2,
+                            width: calculatorWidth, height: calculatorHeight)
+NSGraphicsContext.saveGraphicsState()
+let shadow = NSShadow()
+shadow.shadowColor = NSColor.black.withAlphaComponent(0.28)
+shadow.shadowOffset = NSSize(width: 0, height: -12)
+shadow.shadowBlurRadius = 30
+shadow.set()
+calculator.draw(in: calculatorRect)
+NSGraphicsContext.restoreGraphicsState()
 
 let ink = NSColor(srgbRed: 0x18 / 255, green: 0x18 / 255, blue: 0x1B / 255, alpha: 1)
 let muted = NSColor(srgbRed: 0x71 / 255, green: 0x71 / 255, blue: 0x7A / 255, alpha: 1)
 let title = NSAttributedString(string: "SN-16C", attributes: [
-	.font: NSFont.systemFont(ofSize: 84, weight: .bold),
+	.font: NSFont.systemFont(ofSize: 70, weight: .bold),
 	.foregroundColor: ink,
-	.kern: -1.5,
+	.kern: -1.2,
 ])
-title.draw(at: NSPoint(x: 470, y: 330))
-let tagline = NSAttributedString(string: "The HP-16C Computer Scientist\ncalculator, for your Mac.", attributes: [
-	.font: NSFont.systemFont(ofSize: 40, weight: .regular),
+title.draw(at: NSPoint(x: 52, y: 370))
+let tagline = NSAttributedString(string: "The HP-16C\nComputer Scientist\ncalculator,\nfor your Mac.", attributes: [
+	.font: NSFont.systemFont(ofSize: 30, weight: .regular),
 	.foregroundColor: muted,
 ])
-tagline.draw(in: NSRect(x: 474, y: 190, width: 680, height: 120))
+tagline.draw(in: NSRect(x: 55, y: 180, width: 330, height: 170))
 
 NSGraphicsContext.restoreGraphicsState()
 try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: arguments[2]))
