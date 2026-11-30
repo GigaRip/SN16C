@@ -372,9 +372,12 @@ private struct KeyCapStyle: ButtonStyle {
             }
             .foregroundStyle(colors.legend)
         case .shiftF, .shiftG:
-            Text(Legend.text(spec.label, size: 21, weight: .medium))
+            // Same size as the plain legends. The f, as tall as a capital, sits on their baseline.
+            // The g is raised so that the whole letter, tail included, is centred in the same
+            // band, as it is on the real key.
+            Text(Legend.text(spec.label, size: 17.5, weight: .medium))
                 .foregroundStyle(colors.legend)
-                .offset(y: spec.key == .shiftG ? -1.5 : 1)
+                .offset(y: spec.key == .shiftG ? -2.1 : 1.3)
         case .add, .subtract, .multiply, .divide:
             Text(Legend.text(spec.label, size: 21, weight: .bold))
                 .foregroundStyle(colors.legend)
