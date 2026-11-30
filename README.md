@@ -13,6 +13,7 @@ SN-16C is a reimplementation built from the HP-16C Owner's Handbook. It does not
 - **Floating-point decimal mode.** True decimal arithmetic with a ten-digit mantissa and two-digit exponent, as on the real machine, rather than binary floating point. Fixed and scientific display, EEX entry, √x and 1/x.
 - **Programming.** Up to 203 lines of keystroke programs with labels, GTO and GSB (direct and through the index register), subroutines four deep, the eight conditional tests, flag and bit tests, DSZ and ISZ loops, and PSE. Programs can be edited, single-stepped and back-stepped.
 - **Display.** A seven-segment LCD drawn from the dimensions on the display's engineering drawing, with windows and scrolling for long numbers, annunciators, and the `running` flash.
+- **Storage.** The real machine's 203 bytes of shared memory: registers sized by the word size, the same memory re-sliced when the word size changes, a 68-bit index register, and program lines taking their space from the registers.
 - **Continuous memory.** The calculator's state is saved between launches.
 
 ## Requirements
@@ -61,13 +62,28 @@ The window has no title bar:
 
 The `f` and `g` prefix keys are mouse-only, because the F key types the hexadecimal digit.
 
+## Checked against the real firmware
+
+SN-16C's behaviour is compared with HP's original microcode, run on a processor
+simulator kept outside this repository. Generated key sequences are fed to both, and
+the display is compared position for position after every key. Across some 50,000
+sequences covering integer arithmetic, bit operations, floating point, mode
+conversions, program entry and editing, running programs, storage registers, flags,
+and the display functions, the two agree on all but the cases listed below.
+
 ## Differences from the real machine
 
 - **Speed.** Programs run far faster than on the original.
-- **Storage registers.** There are 32 directly addressable registers. The real machine can reach more through the index register, depending on word size and program length. MEM reports the real machine's figures, and a register whose memory has been taken by program lines gives Error 3.
-- **Held keys.** SHOW, STATUS, MEM and the mantissa display stay up for a moment instead of for as long as the key is held. SST in Run mode executes the line without first showing it.
-- **ON.** The ON key blanks the display. The ON-key combinations (memory reset, digit-separator swap, self-tests) are not implemented.
-- **Floating-point mode.** The list of operations that are inactive in this mode was partly illegible in the scanned handbook, so a few choices (SHOW, WSIZE, WINDOW and scrolling being inactive) were made by judgement.
+- **Held keys.** SHOW, STATUS, MEM and the mantissa display stay up for a moment instead
+  of for as long as the key is held. In Run mode the real machine shows the program line
+  while SST, R/S or a GSB label is held and acts on release; SN-16C acts on the press.
+- **Leaving Floating Point mode.** The 32-bit mantissa this produces is correctly
+  rounded. The real machine's is occasionally one off in the last bit, in roughly one
+  conversion in a thousand, when the exact value falls very close to a rounding boundary.
+- **ON.** The ON key blanks the display. The ON-key combinations (memory reset,
+  digit-separator swap, self-tests) are not implemented.
+- **Memory given back by a program.** When program lines are deleted, the registers that
+  reappear are empty. On the real machine they hold whatever the program left there.
 
 ## Project layout
 

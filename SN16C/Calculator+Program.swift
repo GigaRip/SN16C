@@ -20,14 +20,13 @@ extension Calculator {
 
     /// Storage registers that fit in the memory left over, at the current word size.
     var availableRegisters: Int {
-        let registerBits = (wordSize + 3) / 4 * 4
-        return (Calculator.programCapacity - allocatedProgramBytes) * 8 / registerBits
+        (Calculator.memoryDigits - allocatedProgramBytes * 2) / registerDigits
     }
 
     /// The MEM display: lines left before the next allocation, and registers available.
     var memoryText: String {
         let linesLeft = allocatedProgramBytes - program.count
-        return "P-\(linesLeft) r-\(String(format: "%03d", availableRegisters))"
+        return "P-\(linesLeft)  r-\(String(format: "%03d", availableRegisters))"
     }
 
     // MARK: - Program mode: keying in and editing
@@ -41,7 +40,7 @@ extension Calculator {
     }
 
     private enum EditAction {
-        case toggleMode, stepForward, stepBack, deleteLine, clearProgram, clearPrefix, showMemory
+        case toggleMode, stepForward, stepBack, deleteLine, clearProgram, clearPrefix, showMemory, showStatus
         case gotoLine(Int)
     }
 
@@ -72,6 +71,7 @@ extension Calculator {
                 case .rollDown: return .action(.clearProgram)
                 case .bsp: return .action(.clearPrefix)
                 case .d0: return .action(.showMemory)
+                case .dot: return .action(.showStatus)
                 case .rs, .sst, .on: return .invalid
                 default: return .instruction
                 }
@@ -99,7 +99,8 @@ extension Calculator {
             if first == .gto, keys[1] == .dot {  // GTO . nnn
                 var line = 0
                 for key in keys.dropFirst(2) {
-                    guard let digit = key.digit, digit <= 9 else { return .invalid }
+                    guard let digit = key.digit else { return .invalid }
+                    guard digit <= 9 else { return .error(1) }
                     line = line * 10 + digit
                 }
                 return keys.count == 5 ? .action(.gotoLine(line)) : .incomplete
@@ -139,6 +140,10 @@ extension Calculator {
             // New lines go in after the one on display, which then becomes the new line.
             program.insert(Instruction(keys: keys), at: pc)
             pc += 1
+            // Program lines take over the top of memory; whatever registers were there are lost.
+            for digit in (Calculator.memoryDigits - allocatedProgramBytes * 2)..<Calculator.memoryDigits {
+                memory[digit] = 0
+            }
         case .action(let action):
             entryKeys = []
             switch action {
@@ -156,6 +161,7 @@ extension Calculator {
                 returnStack = []
             case .clearPrefix: break
             case .showMemory: transient = .text(memoryText)
+            case .showStatus: transient = .text(statusText)
             case .gotoLine(let line):
                 if line <= program.count { pc = line } else { error = 4 }
             }
@@ -221,7 +227,7 @@ extension Calculator {
             pc = try findLabel(label, from: pc)
         case (.gsb, let target?):
             guard let label = try labelNumber(for: target) else { return }
-            guard returnStack.count < 4 else { throw CalcError(code: 5) }
+            guard returnStack.count < 4 else { throw CalcError(code: 5, keepsWindow: true) }
             finish()
             let line = try findLabel(label, from: pc)
             returnStack.append(pc)
@@ -289,14 +295,23 @@ extension Calculator {
     mutating func countIndex(by delta: Int) throws -> Bool {
         if floatMode {
             let one = DecimalFloat(negative: delta < 0, mantissa: 1_000_000_000)
-            let result = DecimalFloat.add(try floatValue(indexRegister), one).value
-            indexRegister = result.word
+            let result = DecimalFloat.add(try floatValue(try indexWord()), one).value
+            indexBits = UInt128(result.word)
             return result.isZero
         }
-        let value = signedValue(indexRegister & mask) + Int128(delta)
-        let magnitude = UInt64(truncatingIfNeeded: value < 0 ? -value : value)
-        indexRegister = encode(negative: value < 0, magnitude: magnitude)
-        return value == 0
+        // Counted across all 68 bits, so a loop doesn't wrap at the word size. The count is
+        // plain binary arithmetic on the register: in 1's complement a carry or borrow
+        // wraps round the end, so -1 counts up to negative zero, which still tests as zero.
+        var bits = indexBits
+        if delta > 0 {
+            bits = (bits &+ 1) & Self.indexMask
+            if bits == 0, complement == .ones { bits = 1 }
+        } else {
+            if bits == 0, complement == .ones { bits = Self.indexMask }
+            bits = (bits &- 1) & Self.indexMask
+        }
+        indexBits = bits
+        return bits == 0 || (complement == .ones && bits == Self.indexMask)
     }
 
     /// The label a GTO or GSB names: a digit key, or the Index register for the I key.
@@ -305,12 +320,12 @@ extension Calculator {
         guard key == .sst else { return nil }
         let index: Int?
         if floatMode {
-            index = try floatValue(indexRegister).integerPart
+            index = try floatValue(try indexWord()).integerPart
         } else {
-            let magnitude = signMagnitude(indexRegister & mask).magnitude
+            let magnitude = indexSignMagnitude.magnitude
             index = magnitude < 16 ? Int(magnitude) : nil
         }
-        guard let index, index < 16 else { throw CalcError(code: 4) }
+        guard let index, index < 16 else { throw CalcError(code: 4, keepsWindow: true) }
         return index
     }
 
@@ -322,7 +337,7 @@ extension Calculator {
             let keys = program[line - 1].keys
             if keys.count == 3, keys[0] == .shiftG, keys[1] == .gto, keys[2].digit == label { return line }
         }
-        throw CalcError(code: 4)
+        throw CalcError(code: 4, keepsWindow: true)
     }
 
     // MARK: - Display
@@ -335,33 +350,38 @@ extension Calculator {
         }
         guard line > 0, line <= program.count else { return cells }
 
-        // "." and the digit after it share one code, as in `44 .5`.
-        var codes: [String] = []
+        // In STO .5 and RCL .5 the point and the digit share one code, as in `44 .5`.
+        let keys = program[line - 1].keys
+        let isRegister = keys[0] == .sto || keys[0] == .rcl
+        var codes: [(text: String, dotted: Bool)] = []
         var pendingDot = false
-        for key in program[line - 1].keys {
-            if key == .dot, codes.last == Key.sto.keycode || codes.last == Key.rcl.keycode {
+        for key in keys {
+            if key == .dot, isRegister {
                 pendingDot = true
-            } else if pendingDot {
-                codes.append("." + key.keycode)
-                pendingDot = false
             } else {
-                codes.append(key.keycode)
+                codes.append((key.keycode, pendingDot))
+                pendingDot = false
             }
         }
 
-        // Codes sit right-justified; three codes are packed together with commas.
-        let ends = codes.count == 3 ? [6, 8, 10] : (codes.count == 2 ? [7, 10] : [10])
-        for (code, end) in zip(codes, ends) {
-            var position = end
-            for character in code.reversed() {
-                if character == "." {
-                    cells[position].dot = true
-                } else {
+        if codes.count == 3 {
+            // Three codes are packed into two positions each, with commas between.
+            for (code, end) in zip(codes, [6, 8, 10]) {
+                for (offset, character) in code.text.reversed().enumerated() { cells[end - offset].char = character }
+                if end != 10 { cells[end].comma = true }
+            }
+        } else {
+            // One or two codes sit right-justified with a single blank between them;
+            // the point of a `.5` rides on that blank.
+            var position = 10
+            for code in codes.reversed() {
+                for character in code.text.reversed() {
                     cells[position].char = character
                     position -= 1
                 }
+                if code.dotted { cells[position].dot = true }
+                position -= 1
             }
-            if codes.count == 3, end != 10 { cells[end].comma = true }
         }
         return cells
     }

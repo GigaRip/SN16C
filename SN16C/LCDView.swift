@@ -61,7 +61,8 @@ struct LCDView: View {
         "5": "acdfg", "6": "acdefg", "7": "abc", "8": "abcdefg", "9": "abcdfg",
         "A": "abcefg", "b": "cdefg", "C": "adef", "d": "bcdeg", "E": "adefg",
         "F": "aefg", "h": "cefg", "o": "cdeg", "r": "eg", "P": "abefg", "-": "g",
-        "u": "cde", "n": "ceg", "i": "c", "g": "abcdfg",
+        // "running" is spelled with letters raised into the top half of each position.
+        "R": "af", "u": "bfg", "n": "abf", "i": "b", "g": "abcdfg",
     ]
 
     /// Annunciator labels with their left edge in millimetres from the first digit.

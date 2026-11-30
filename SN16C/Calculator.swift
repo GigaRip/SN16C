@@ -142,17 +142,31 @@ struct Calculator: Codable, Equatable {
         var keys: [Key]
     }
 
-    struct CalcError: Error { let code: Int }
+    struct CalcError: Error {
+        let code: Int
+        /// True for the errors that leave a scrolled display where it was: the ones from
+        /// functions that don't touch the display window when they succeed, such as
+        /// WINDOW, the flag functions, storing, and GTO or GSB.
+        var keepsWindow = false
+    }
 
-    static let registerCount = 32
+    /// Storage and program memory together: 203 bytes, held as 406 four-bit digits.
+    static let memoryDigits = 406
 
     var x: UInt64 = 0
     var y: UInt64 = 0
     var z: UInt64 = 0
     var t: UInt64 = 0
     var lastX: UInt64 = 0
-    var registers = [UInt64](repeating: 0, count: Calculator.registerCount)
+    /// The storage registers' memory. A register is as many four-bit digits as the word
+    /// size needs, lowest digit first, and register n starts n register-lengths in. So
+    /// changing the word size re-slices the same memory into different registers, as on
+    /// the real machine.
+    var memory = [UInt8](repeating: 0, count: Calculator.memoryDigits)
+    /// The Index register is 68 bits wide whatever the word size: these are its low
+    /// 64 bits, and `indexHigh` holds the top four.
     var indexRegister: UInt64 = 0
+    var indexHigh: UInt8 = 0
 
     var wordSize = 16
     var base: Base = .hex
@@ -284,15 +298,31 @@ struct Calculator: Codable, Equatable {
         pending = .none
 
         do {
-            if shift == .none, pend != .none, try resolve(pend, key) { return true }
+            if shift == .none, pend != .none, try resolve(pend, key) {
+                // Digit entry ends when the function is complete, not part-way through its
+                // keys, and not at all for a function that is inactive in this mode.
+                if pending == .none, pend != .ignoredDigit { entering = false }
+                return true
+            }
             switch shift {
             case .none: return try plain(key)
-            case .f: return try fShifted(key)
-            case .g: return try gShifted(key)
+            case .f:
+                // Every function ends digit entry, even ones that leave the stack alone such
+                // as SHOW, STATUS and SF. The exceptions are CLEAR PREFIX and, in Floating
+                // Point mode, EEX, which is part of keying in a number.
+                let continuesEntry = key == .bsp || (key == .chs && floatMode)
+                let handled = try fShifted(key)
+                if handled, !continuesEntry, pending == .none { entering = false }
+                return handled
+            case .g:
+                let handled = try gShifted(key)
+                if handled, pending == .none { entering = false }
+                return handled
             }
         } catch let e as CalcError {
             error = e.code
             entering = false
+            if !e.keepsWindow { windowOffset = 0 }
             return true
         } catch {
             return false
@@ -312,24 +342,34 @@ struct Calculator: Codable, Equatable {
                 return true
             }
             if key == .sst {  // I
-                if storing { indexRegister = x; finish() } else { try recall(indexRegister) }
+                if storing { storeIndex(x); finishKeepingWindow() } else { try recall(indexWord()) }
                 return true
             }
             let index: Int
-            if key == .rs {  // (i)
-                index = try indirectIndex()
-            } else if let d = key.digit {
-                index = d
-            } else {
-                return false
+            do {
+                if key == .rs {  // (i)
+                    index = try indirectIndex()
+                } else if let d = key.digit {
+                    index = d
+                } else {
+                    return false
+                }
+                _ = try checkRegister(index)
+            } catch var failure as CalcError {
+                failure.keepsWindow = storing
+                throw failure
             }
-            _ = try checkRegister(index)
-            if storing { registers[index] = x; finish() } else { try recall(registers[index]) }
+            if storing { setRegister(index, x); finishKeepingWindow() } else { try recall(register(index)) }
             return true
         case .stoDot, .rclDot:
             guard let d = key.digit else { return false }
-            _ = try checkRegister(16 + d)
-            if pend == .stoDot { registers[16 + d] = x; finish() } else { try recall(registers[16 + d]) }
+            do {
+                _ = try checkRegister(16 + d)
+            } catch var failure as CalcError {
+                failure.keepsWindow = pend == .stoDot
+                throw failure
+            }
+            if pend == .stoDot { setRegister(16 + d, x); finishKeepingWindow() } else { try recall(register(16 + d)) }
             return true
         case .float:
             if key == .dot {
@@ -337,17 +377,17 @@ struct Calculator: Codable, Equatable {
                 return true
             }
             guard let d = key.digit else { return false }
-            guard d <= 9 else { throw CalcError(code: 1) }
+            guard d <= 9 else { throw CalcError(code: 1, keepsWindow: true) }
             setFloat(decimals: d, scientific: false)
             return true
         case .window:
             guard let d = key.digit, d < 10 else { return false }
-            guard d <= 7 else { throw CalcError(code: 1) }
+            guard d <= 7 else { throw CalcError(code: 1, keepsWindow: true) }
             windowOffset = 8 * d
             return true
         case .setFlag, .clearFlag, .testFlag:
             guard let d = key.digit, d < 10 else { return false }
-            guard d <= 5 else { throw CalcError(code: 1) }
+            guard d <= 5 else { throw CalcError(code: 1, keepsWindow: true) }
             if pend == .setFlag { flags[d] = true }
             if pend == .clearFlag { flags[d] = false }
             return true
@@ -359,7 +399,7 @@ struct Calculator: Codable, Equatable {
             }
             guard let label = try labelNumber(for: key) else { return false }
             let line = try findLabel(label, from: pc)
-            finish()
+            finishKeepingWindow()
             pc = line
             if pend == .gsb {
                 returnStack = []
@@ -367,14 +407,15 @@ struct Calculator: Codable, Equatable {
             }
             return true
         case .gotoLine:
-            guard let d = key.digit, d < 10 else { return false }
+            guard let d = key.digit else { return false }
+            guard d < 10 else { throw CalcError(code: 1, keepsWindow: true) }
             lineDigits.append(d)
             guard lineDigits.count == 3 else {
                 pending = .gotoLine
                 return true
             }
             let line = lineDigits.reduce(0) { $0 * 10 + $1 }
-            guard line <= program.count else { throw CalcError(code: 4) }
+            guard line <= program.count else { throw CalcError(code: 4, keepsWindow: true) }
             pc = line
             return true
         case .label:
@@ -436,10 +477,10 @@ struct Calculator: Codable, Equatable {
         case .gsb: pending = .gsb
         case .gto: pending = .gto
         case .rs:
-            finish()
+            finishKeepingWindow()
             running = true
         case .sst:
-            finish()
+            finishKeepingWindow()
             step()
         default: return false  // "." outside Floating Point mode
         }
@@ -478,17 +519,20 @@ struct Calculator: Codable, Equatable {
         case .subtract: unary(~x & mask)
         case .gsb:  // x≷(i)
             let i = try indirectIndex()
-            try checkFloatFormat(registers[i])
-            (x, registers[i]) = (registers[i] & mask, x)
+            let recalled = register(i)
+            try checkFloatFormat(recalled)
+            setRegister(i, x)
+            x = recalled & mask
             finish()
         case .gto:  // x≷I
-            try checkFloatFormat(indexRegister)
-            (x, indexRegister) = (indexRegister & mask, x)
+            let recalled = try indexWord()
+            storeIndex(x)
+            x = recalled & mask
             finish()
-        case .hex: transient = .show(.hex)
-        case .dec: transient = .show(.dec)
-        case .oct: transient = .show(.oct)
-        case .bin: transient = .show(.bin)
+        case .hex: show(.hex)
+        case .dec: show(.dec)
+        case .oct: show(.oct)
+        case .bin: show(.bin)
         case .d4: try bitOp(set: true)
         case .d5: try bitOp(set: false)
         case .d6:  // B? — a program conditional; from the keyboard it only consumes the bit number
@@ -498,15 +542,17 @@ struct Calculator: Codable, Equatable {
         case .rollDown:  // CLEAR PRGM — in Run mode this only returns to the top of memory
             pc = 0
             returnStack = []
-        case .swap: registers = [UInt64](repeating: 0, count: Calculator.registerCount)
+        case .swap:  // CLEAR REG clears the Index register along with the storage registers
+            memory = [UInt8](repeating: 0, count: Calculator.memoryDigits)
+            indexBits = 0
         case .bsp:  // CLEAR PREFIX — prefix already cancelled; shows the full mantissa in Floating Point mode
             if floatMode, let value = DecimalFloat(word: x) {
                 transient = .text(String(repeating: "0", count: value.isZero ? 9 : 0) + String(value.mantissa))
             }
         case .enter: pending = .window
-        case .d1: complement = .ones
-        case .d2: complement = .twos
-        case .d3: complement = .unsigned
+        case .d1, .d2, .d3:
+            complement = key == .d1 ? .ones : (key == .d2 ? .twos : .unsigned)
+            windowOffset = 0
         case .sto: try setWordSize()
         case .d0: transient = .text(memoryText)
         case .dot: transient = .text(statusText)
@@ -596,8 +642,8 @@ struct Calculator: Codable, Equatable {
             push(lastX)
             finish()
         case .sto: windowOffset = max(0, windowOffset - 1)  // <
-        case .rcl:  // >
-            if windowOffset + 8 < digitString(x, base).digits.count { windowOffset += 1 }
+        case .rcl:  // > scrolls on even past the last digit, leaving the display empty
+            windowOffset = min(windowOffset + 1, 255)
         case .d1, .d2, .d3, .subtract, .d0, .dot, .chs, .add:
             break  // conditional tests have no effect outside a program
         case .gsb:  // RTN
@@ -618,12 +664,26 @@ struct Calculator: Codable, Equatable {
         return true
     }
 
+    /// SHOW: displays X in another base while the key is held. Showing a base other than
+    /// the current one returns the display to window 0; showing the current one doesn't.
+    mutating func show(_ shown: Base) {
+        if shown != base { windowOffset = 0 }
+        transient = .show(shown)
+    }
+
     // MARK: - Stack
 
     mutating func finish() {
         entering = false
         liftEnabled = true
         windowOffset = 0
+    }
+
+    /// For the functions that end digit entry but leave a scrolled display where it is:
+    /// storing, and moving around or starting a program.
+    mutating func finishKeepingWindow() {
+        entering = false
+        liftEnabled = true
     }
 
     mutating func lift() {
@@ -685,23 +745,95 @@ struct Calculator: Codable, Equatable {
 
     func indirectIndex() throws -> Int {
         if floatMode {
-            guard let index = try floatValue(indexRegister).integerPart else { throw CalcError(code: 3) }
+            guard let index = try floatValue(indexWord()).integerPart else { throw CalcError(code: 3) }
             return try checkRegister(index)
         }
-        guard indexRegister < UInt64(Calculator.registerCount) else { throw CalcError(code: 3) }
-        return try checkRegister(Int(indexRegister))
+        // The register number is the absolute value of the whole Index register.
+        let magnitude = indexSignMagnitude.magnitude
+        guard magnitude < UInt128(Calculator.memoryDigits) else { throw CalcError(code: 3) }
+        return try checkRegister(Int(magnitude))
     }
 
     /// Error 3 if the register doesn't exist, including when program lines have taken its memory.
     func checkRegister(_ index: Int) throws -> Int {
-        guard index < min(Calculator.registerCount, availableRegisters) else { throw CalcError(code: 3) }
+        guard index < availableRegisters else { throw CalcError(code: 3) }
         return index
+    }
+
+    /// Four-bit digits per storage register at the current word size.
+    var registerDigits: Int { (wordSize + 3) / 4 }
+
+    /// The contents of a storage register, as stored: not yet masked to the word size.
+    func register(_ index: Int) -> UInt64 {
+        let start = index * registerDigits
+        var value: UInt64 = 0
+        for offset in (0..<registerDigits).reversed() {
+            value = value << 4 | UInt64(memory[start + offset])
+        }
+        return value
+    }
+
+    mutating func setRegister(_ index: Int, _ value: UInt64) {
+        let start = index * registerDigits
+        for offset in 0..<registerDigits {
+            memory[start + offset] = UInt8(truncatingIfNeeded: value >> UInt64(4 * offset)) & 0xF
+        }
     }
 
     mutating func recall(_ word: UInt64) throws {
         try checkFloatFormat(word)
         push(word & mask)
         finish()
+    }
+
+    // MARK: - Index register
+
+    static let indexMask: UInt128 = (1 << 68) - 1
+
+    var indexBits: UInt128 {
+        get { UInt128(indexHigh & 0xF) << 64 | UInt128(indexRegister) }
+        set {
+            indexRegister = UInt64(truncatingIfNeeded: newValue)
+            indexHigh = UInt8(truncatingIfNeeded: newValue >> 64) & 0xF
+        }
+    }
+
+    /// The Index register as a 68-bit number in the current complement mode.
+    var indexSignMagnitude: (negative: Bool, magnitude: UInt128) {
+        let bits = indexBits
+        guard complement != .unsigned, bits >> 67 != 0 else { return (false, bits) }
+        return complement == .twos
+            ? (true, (0 &- bits) & Self.indexMask)
+            : (true, ~bits & Self.indexMask)
+    }
+
+    mutating func setIndex(negative: Bool, magnitude: UInt128) {
+        if !negative || (magnitude == 0 && complement != .ones) {
+            indexBits = magnitude & Self.indexMask
+        } else {
+            indexBits = (complement == .ones ? ~magnitude : 0 &- magnitude) & Self.indexMask
+        }
+    }
+
+    /// STO I. An integer is widened to 68 bits with its sign; a floating-point number is kept as it is.
+    mutating func storeIndex(_ word: UInt64) {
+        if floatMode {
+            indexBits = UInt128(word)
+        } else {
+            let (negative, magnitude) = signMagnitude(word)
+            setIndex(negative: negative, magnitude: UInt128(magnitude))
+        }
+    }
+
+    /// The Index register as a word for RCL I: its low bits in Integer mode, and in
+    /// Floating Point mode its contents if they are a floating-point number.
+    func indexWord() throws -> UInt64 {
+        if floatMode {
+            guard indexHigh & 0xF == 0 else { throw CalcError(code: 6) }
+            _ = try floatValue(indexRegister)
+            return indexRegister
+        }
+        return indexRegister & mask
     }
 
     // MARK: - Floating Point mode
@@ -1040,9 +1172,10 @@ struct Calculator: Codable, Equatable {
 
     // MARK: - Display
 
-    private var statusText: String {
+    var statusText: String {
         let bits = [3, 2, 1, 0].map { flags[$0] ? "1" : "0" }.joined()
-        return "\(complement.rawValue)-\(String(format: "%02d", wordSize))-\(bits)"
+        // Shown one position in from the left, as on the real display.
+        return " \(complement.rawValue)-\(String(format: "%02d", wordSize))-\(bits)"
     }
 
     func digitString(_ value: UInt64, _ base: Base) -> (negative: Bool, digits: String) {
@@ -1095,17 +1228,18 @@ struct Calculator: Codable, Equatable {
 
         var text: String?
         if let error {
-            text = "Error \(error)"
+            text = " Error \(error)"  // one position in from the left, as the real display has it
         } else if case .text(let message) = transient {
             text = message
         }
-        if text == nil, running { text = "running" }
+        // "R" is the raised r of "running", a different shape from the r in "Error".
+        if text == nil, running { text = " Running" }
         if let text {
             for (i, ch) in text.prefix(LCD.cellCount - 1).enumerated() { display.cells[i + 1].char = ch }
         } else if programMode || transient == .line {
             display.cells = lineCells(pc)
         } else if case .show(let shownBase) = transient {
-            display.cells = numberCells(x, shownBase, offset: 0)
+            display.cells = numberCells(x, shownBase, offset: windowOffset)
         } else if floatMode {
             display.cells = entering
                 ? floatEntry.cells

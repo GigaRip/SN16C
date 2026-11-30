@@ -177,7 +177,7 @@ struct CalculatorTests {
         press(.shiftG, .bsp, on: &calc)  // CLx
         press(.rcl, .d5, on: &calc)
         #expect(calc.x == 0xAB)
-        #expect(calc.registers[31] == 0xAB)
+        #expect(calc.register(31) == 0xAB)
 
         type("5", into: &calc)
         press(.sto, .sst, on: &calc)  // STO I
@@ -361,9 +361,9 @@ struct CalculatorTests {
     @Test func floatRegistersRejectIntegerContents() {
         var calc = Calculator()
         type("ABCD", into: &calc)
-        press(.sto, .d1, on: &calc)
+        press(.sto, .d0, on: &calc)
         press(.shiftF, .rcl, .d4, on: &calc)
-        press(.rcl, .d1, on: &calc)
+        press(.rcl, .d0, on: &calc)
         #expect(calc.lcd.text == "Error 6")
         calc.press(.enter)
 
@@ -421,7 +421,7 @@ struct CalculatorTests {
         press(.sst, .sst, .sst, .sst, .sst, .sst, on: &calc)  // wraps past the end to 000, then on to 005
         #expect(calc.lcd.text == "005- 42 44")
         press(.sst, .sst, on: &calc)
-        #expect(calc.lcd.text == "007- 42  b")
+        #expect(calc.lcd.text == "007-  42 b")
         press(.shiftG, .rs, on: &calc)
         #expect(!calc.lcd.prgm)
 
@@ -429,7 +429,7 @@ struct CalculatorTests {
         calc.press(.enter)
         type("DDDC", into: &calc)
         press(.gsb, .a, on: &calc)
-        #expect(calc.lcd.text == "running")
+        #expect(calc.lcd.text == "Running")  // R is the raised r the real display uses here
         calc.run()
         #expect(calc.lcd.text == "dddCFFFE h")
         #expect(calc.wordSize == 32)
@@ -481,7 +481,7 @@ struct CalculatorTests {
         press(.shiftG, .c, .add, .swap, on: &calc)  // RLC, +, x≷y
         press(.shiftG, .hex, on: &calc)  // DSZ
         press(.gto, .d0, on: &calc)
-        #expect(calc.lcd.text == "020- 22  0")
+        #expect(calc.lcd.text == "020-  22 0")
         press(.shiftG, .gsb, on: &calc)  // RTN
         press(.shiftG, .rs, on: &calc)
 
@@ -524,7 +524,7 @@ struct CalculatorTests {
         press(.gsb, .d1, on: &calc)
         calc.run()
         #expect(calc.error == nil)
-        #expect(calc.registers[0] == 5)
+        #expect(calc.register(0) == 5)
         #expect(calc.lcd.text == "5 d")
 
         // A missing label is Error 4; any key clears it.
@@ -558,10 +558,10 @@ struct CalculatorTests {
     @Test func programMemoryAllocation() {
         var calc = Calculator()
         press(.shiftF, .d0, on: &calc)
-        #expect(calc.lcd.text == "P-0 r-101")
+        #expect(calc.lcd.text == "P-0  r-101")
         press(.shiftG, .rs, .d1, on: &calc)
         press(.shiftF, .d0, on: &calc)
-        #expect(calc.lcd.text == "P-6 r-098")
+        #expect(calc.lcd.text == "P-6  r-098")
     }
 
     @Test func keyClickIsAPlayableSound() throws {
@@ -709,5 +709,91 @@ struct CalculatorTests {
         #expect(calc.lcd.text == "0 o")
         calc.press(.d1)
         #expect(calc.lcd.text == "1 o")  // replaces the zero rather than following it
+    }
+
+    @Test func functionsEndDigitEntryButInactiveOnesDoNot() {
+        var calc = Calculator()
+        type("5", into: &calc)
+        press(.shiftF, .dec, on: &calc)  // SHOW DEC ends digit entry
+        type("1", into: &calc)
+        #expect(calc.lcd.text == "1 h")
+        calc.press(.swap)
+        #expect(calc.lcd.text == "5 h")
+
+        // In Floating Point mode SL does nothing at all, so the number carries on.
+        var float = floatCalculator()
+        typeFloat("3", into: &float)
+        press(.shiftF, .a, on: &float)
+        typeFloat("5", into: &float)
+        #expect(float.lcd.text == "35")
+    }
+
+    @Test func scrollingRunsPastTheNumberAndSurvivesStoring() {
+        var calc = Calculator()
+        type("5", into: &calc)
+        calc.press(.enter)
+        press(.shiftG, .rcl, on: &calc)  // >
+        #expect(calc.lcd.text == "h.")
+        press(.sto, .d1, on: &calc)  // storing leaves the display where it is
+        #expect(calc.lcd.text == "h.")
+        press(.shiftF, .enter, .d8, on: &calc)  // WINDOW 8: Error 1, and still scrolled after
+        #expect(calc.lcd.text == "Error 1")
+        calc.press(.shiftF)
+        #expect(calc.lcd.text == "h.")
+        press(.shiftF, .d2, on: &calc)  // changing complement mode goes back to window 0
+        #expect(calc.lcd.text == "5 h")
+    }
+
+    @Test func indexRegisterIsWiderThanTheWord() {
+        var calc = Calculator()
+        press(.d8, .shiftF, .sto, on: &calc)  // word size 8
+        type("F9", into: &calc)  // -7
+        press(.sto, .sst, on: &calc)  // STO I
+        press(.d1, .d0, .shiftF, .sto, on: &calc)  // word size 16
+        press(.rcl, .sst, on: &calc)
+        #expect(calc.lcd.text == "FFF9 h")  // the sign came with it
+
+        // A negative Index register addresses a register by its absolute value.
+        type("AB", into: &calc)
+        press(.sto, .d3, on: &calc)
+        type("FFFD", into: &calc)  // -3
+        press(.sto, .sst, .rcl, .rs, on: &calc)  // RCL (i)
+        #expect(calc.lcd.text == "Ab h")
+    }
+
+    @Test func registersShareMemoryAcrossWordSizes() {
+        var calc = Calculator()
+        press(.d8, .shiftF, .sto, on: &calc)  // word size 8
+        type("12", into: &calc)
+        press(.sto, .d0, on: &calc)
+        type("34", into: &calc)
+        press(.sto, .d1, on: &calc)
+        press(.d4, .shiftF, .sto, on: &calc)  // word size 4: the same memory, in halves
+        press(.rcl, .d0, on: &calc)
+        #expect(calc.lcd.text == "2 h")
+        press(.rcl, .d1, on: &calc)
+        #expect(calc.lcd.text == "1 h")
+        press(.d0, .shiftF, .sto, .d1, .d0, .shiftF, .sto, on: &calc)  // word size 64, then 16
+        press(.rcl, .d0, on: &calc)
+        #expect(calc.lcd.text == "3412 h")
+    }
+
+    @Test func programLinesAndStatusInProgramMode() {
+        var calc = Calculator()
+        press(.shiftG, .rs, on: &calc)
+        press(.sto, .dot, .d5, on: &calc)
+        #expect(calc.lcd.text == "001-  44 .5")
+        press(.shiftF, .rcl, .dot, on: &calc)  // FLOAT . is three codes
+        #expect(calc.lcd.text == "002-42,45,48")
+        press(.shiftF, .dot, on: &calc)  // STATUS is shown, not recorded
+        #expect(calc.lcd.text == "2-16-0000")
+        #expect(calc.program.count == 2)
+    }
+
+    @Test func messagesSitOnePositionIn() {
+        var calc = Calculator()
+        press(.d0, .divide, on: &calc)
+        #expect(calc.lcd.text == "Error 0")
+        #expect(calc.lcd.cells[1].char == " " && calc.lcd.cells[2].char == "E")
     }
 }
