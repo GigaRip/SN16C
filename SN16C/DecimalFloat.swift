@@ -253,38 +253,37 @@ struct DecimalFloat: Equatable {
     // MARK: - Display
 
     /// LCD cells for FIX `decimals` or scientific notation. FIX falls back to
-    /// scientific when the number is too large or would show as zero.
+    /// scientific when the number is too large, or too small to show even one digit.
     func cells(decimals: Int, scientific: Bool) -> [LCD.Cell] {
         if !scientific, let fixed = fixedParts(decimals: decimals) {
             return Self.layout(negative: negative, integer: fixed.integer, fraction: fixed.fraction, exponent: nil)
         }
-        let significant = (scientific ? 6 : min(decimals, 6)) + 1
-        var shown = exponent
-        var digits: UInt64 = 0
-        if !isZero {
-            let divisor = UInt64(Self.pow10(10 - significant))
-            digits = (mantissa + divisor / 2) / divisor
-            if digits == UInt64(Self.pow10(significant)) {
-                digits /= 10
-                shown += 1
-            }
-            if shown > 99 {
-                digits = UInt64(Self.pow10(significant)) - 1
-                shown = 99
-            }
-        }
-        let text = Self.padded(digits, to: significant)
+        // Scientific notation always shows seven mantissa digits, and cuts the rest off
+        // rather than rounding: 1.9999999 shows as 1.999999.
+        let digits = mantissa / 1000
+        let text = Self.padded(digits, to: 7)
         return Self.layout(
             negative: negative,
             integer: String(text.prefix(1)),
             fraction: String(text.dropFirst()),
-            exponent: (shown < 0, Self.padded(UInt64(abs(shown)), to: 2)))
+            exponent: (exponent < 0, Self.padded(UInt64(abs(exponent)), to: 2)))
     }
 
     private func fixedParts(decimals: Int) -> (integer: String, fraction: String)? {
         if isZero { return ("0", String(repeating: "0", count: decimals)) }
         guard exponent < 10 else { return nil }
-        var places = min(decimals, 10 - max(exponent + 1, 1))
+        let most = 10 - max(exponent + 1, 1)  // decimals that fit beside the integer digits
+        // A number too small for the chosen places gets more of them, up to what fits,
+        // until its first digit shows: 0.0045 in FIX 2 is 0.005.
+        for places in min(decimals, most)...most {
+            if let parts = fixedParts(places: places) { return parts }
+        }
+        return nil
+    }
+
+    /// The number rounded to exactly `places` decimals, or nil if that rounds to zero.
+    private func fixedParts(places: Int) -> (integer: String, fraction: String)? {
+        var places = places
         let drop = 9 - exponent - places
         guard drop <= 10 else { return nil }
         let divisor = UInt64(Self.pow10(drop))
@@ -307,7 +306,8 @@ struct DecimalFloat: Equatable {
 
     /// Left-justified mantissa with digit separators, plus an optional exponent in the last three cells.
     static func layout(
-        negative: Bool, integer: String, fraction: String, exponent: (negative: Bool, digits: String)?
+        negative: Bool, integer: String, fraction: String, exponent: (negative: Bool, digits: String)?,
+        showsPoint: Bool = true
     ) -> [LCD.Cell] {
         var cells = [LCD.Cell](repeating: LCD.Cell(), count: LCD.cellCount)
         if negative { cells[0].char = "-" }
@@ -318,7 +318,7 @@ struct DecimalFloat: Equatable {
             cells[position].char = digit
             let remaining = integerDigits.count - 1 - index
             if remaining == 0 {
-                cells[position].dot = true
+                cells[position].dot = showsPoint
             } else if remaining % 3 == 0 {
                 cells[position].comma = true
             }
@@ -354,16 +354,20 @@ struct FloatEntry: Codable, Equatable {
     var digitCount: Int { mantissa.filter(\.isNumber).count }
     var integerDigitCount: Int { parts.integer.count }
 
-    var value: DecimalFloat {
+    var value: DecimalFloat { evaluated.value }
+
+    /// The number keyed so far, and whether it has gone out of range: past
+    /// 9.999999999 × 10^99, or nonzero but too small to hold.
+    var evaluated: (value: DecimalFloat, outOfRange: Bool) {
         let (integer, fraction) = parts
         var scale = -fraction.count
         if let exponent {
             let power = Int(exponent) ?? 0
             scale += exponentNegative ? -power : power
         }
-        return DecimalFloat.make(
-            negative: negative, coefficient: UInt128(integer + fraction) ?? 0, scale: scale
-        ).value
+        let coefficient = UInt128(integer + fraction) ?? 0
+        let result = DecimalFloat.make(negative: negative, coefficient: coefficient, scale: scale)
+        return (result.value, result.overflow || (coefficient != 0 && result.value.isZero))
     }
 
     var cells: [LCD.Cell] {
@@ -373,8 +377,9 @@ struct FloatEntry: Codable, Equatable {
             integer = String(integer.prefix(7))
             fraction = String(fraction.prefix(7 - integer.count))
         }
+        // No decimal point shows until the point key has been pressed.
         return DecimalFloat.layout(
             negative: negative, integer: integer, fraction: fraction,
-            exponent: exponent.map { (exponentNegative, $0) })
+            exponent: exponent.map { (exponentNegative, $0) }, showsPoint: mantissa.contains("."))
     }
 }

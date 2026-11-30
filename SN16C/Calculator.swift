@@ -127,6 +127,8 @@ struct Calculator: Codable, Equatable {
     enum Pending: String, Codable {
         case none, sto, rcl, stoDot, rclDot, window, setFlag, clearFlag, testFlag, float
         case gsb, gto, gotoLine, label
+        /// A function that is inactive in Floating Point mode but still takes its digit.
+        case ignoredDigit
     }
     enum Transient: Codable, Equatable {
         case show(Base)
@@ -377,6 +379,8 @@ struct Calculator: Codable, Equatable {
             return true
         case .label:
             return key.digit != nil  // LBL does nothing from the keyboard
+        case .ignoredDigit:
+            return (key.digit ?? 10) < 10
         }
     }
 
@@ -453,7 +457,11 @@ struct Calculator: Codable, Equatable {
 
     mutating func fShifted(_ key: Key) throws -> Bool {
         // Bit manipulation, logic, and display control are not active in Floating Point mode.
-        if floatMode, !Self.floatActiveF.contains(key) { return false }
+        if floatMode, !Self.floatActiveF.contains(key) {
+            // WINDOW does nothing there, but still swallows the digit that follows it.
+            if key == .enter { pending = .ignoredDigit }
+            return false
+        }
         switch key {
         case .a: shift(.sl)
         case .b: shift(.sr)
@@ -657,9 +665,12 @@ struct Calculator: Codable, Equatable {
             x = sum
             entryDigitCount += 1
         } else {
-            push(UInt64(d) <= mask ? UInt64(d) : 0)
+            // At word sizes under four bits a first digit can be too big for the word. It
+            // enters a zero that takes no digit position, so the next digit replaces it.
+            let fits = UInt64(d) <= mask
+            push(fits ? UInt64(d) : 0)
             entering = true
-            entryDigitCount = 1
+            entryDigitCount = fits ? 1 : 0
         }
         liftEnabled = true
         windowOffset = 0
@@ -763,7 +774,8 @@ struct Calculator: Codable, Equatable {
             if entering {
                 if floatEntry.exponent != nil {
                     floatEntry.exponentNegative.toggle()
-                } else {
+                } else if !floatEntry.value.isZero {
+                    // A mantissa that is still zero has no sign to change.
                     floatEntry.negative.toggle()
                 }
                 updateFloatEntry()
@@ -802,8 +814,12 @@ struct Calculator: Codable, Equatable {
     }
 
     mutating func updateFloatEntry() {
-        x = floatEntry.value.word
+        let (value, outOfRange) = floatEntry.evaluated
+        x = value.word
         liftEnabled = true
+        // A number keyed out of range ends digit entry on the spot, leaving the
+        // largest number, or zero, in X.
+        if outOfRange { entering = false }
     }
 
     mutating func enterFloatDigit(_ d: Int) -> Bool {
@@ -812,9 +828,8 @@ struct Calculator: Codable, Equatable {
         beginFloatEntry()
         if let exponent = floatEntry.exponent {
             floatEntry.exponent = String((exponent + String(d)).suffix(2))
-        } else if floatEntry.mantissa == "0" {
-            floatEntry.mantissa = String(d)
         } else {
+            // Leading zeros are kept, and count towards the ten digits.
             floatEntry.mantissa += String(d)
         }
         updateFloatEntry()

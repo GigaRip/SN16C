@@ -327,15 +327,15 @@ struct CalculatorTests {
         calc.press(.chs)
         #expect(calc.lcd.text == "-1,234,567.89")
         press(.shiftF, .rcl, .dot, on: &calc)  // scientific
-        #expect(calc.lcd.text == "-1.234568 06")
+        #expect(calc.lcd.text == "-1.234567 06")  // scientific cuts off, it does not round
         press(.shiftF, .rcl, .d0, on: &calc)
         #expect(calc.lcd.text == "-1,234,568.")
 
-        // Too small for FIX 2: falls back to scientific.
+        // Too small for FIX 2: it gets as many places as it needs to show a digit.
         typeFloat(".0001", into: &calc)
         calc.press(.enter)
         press(.shiftF, .rcl, .d2, on: &calc)
-        #expect(calc.lcd.text == "1.00    -04")
+        #expect(calc.lcd.text == "0.0001")
     }
 
     @Test func floatOverflowAndErrors() {
@@ -383,7 +383,7 @@ struct CalculatorTests {
         calc.press(.shiftG)
         let bitCount = calc.press(.d7)
         #expect(!hexDigit && !shiftLeft && !bitCount)
-        #expect(calc.lcd.text == "3.")
+        #expect(calc.lcd.text == "3")
     }
 
     // MARK: - Programming
@@ -641,5 +641,73 @@ struct CalculatorTests {
         type("2", into: &calc)
         press(.shiftG, .d9, on: &calc)  // DBLR
         #expect(calc.lcd.text == "Error 0")
+    }
+
+    @Test func floatEntryShowsWhatWasKeyed() {
+        var calc = floatCalculator()
+        typeFloat("1234", into: &calc)
+        #expect(calc.lcd.text == "1,234")  // no point until the point key is pressed
+        calc.press(.dot)
+        #expect(calc.lcd.text == "1,234.")
+        calc.press(.enter)
+
+        typeFloat("09", into: &calc)
+        #expect(calc.lcd.text == "09")  // leading zeros stay while keying
+        calc.press(.enter)
+        #expect(calc.lcd.text == "9.0000")
+
+        // CHS on a mantissa that is still zero does nothing.
+        typeFloat("0", into: &calc)
+        calc.press(.chs)
+        typeFloat("5", into: &calc)
+        calc.press(.enter)
+        #expect(calc.lcd.text == "5.0000")
+    }
+
+    @Test func floatDisplayOfSmallAndCutOffNumbers() {
+        var calc = floatCalculator(decimals: .d2)
+        typeFloat(".0045", into: &calc)
+        calc.press(.enter)
+        #expect(calc.lcd.text == "0.005")
+
+        typeFloat("4.28", into: &calc)
+        press(.shiftF, .chs, on: &calc)  // EEX
+        typeFloat("18", into: &calc)
+        press(.chs, .enter, on: &calc)
+        #expect(calc.lcd.text == "4.280000-18")  // too small for any FIX: scientific, six places
+
+        press(.shiftF, .rcl, .dot, on: &calc)
+        typeFloat("1.9999999", into: &calc)
+        calc.press(.enter)
+        #expect(calc.lcd.text == "1.999999 00")
+    }
+
+    @Test func floatEntryEndsWhenKeyedOutOfRange() {
+        var calc = floatCalculator()
+        typeFloat("95", into: &calc)
+        press(.shiftF, .chs, on: &calc)
+        typeFloat("99", into: &calc)
+        #expect(calc.lcd.text == "9.999999 99")
+        typeFloat("7", into: &calc)  // starts a new number
+        #expect(calc.lcd.text == "7")
+        calc.press(.swap)
+        #expect(calc.lcd.text == "9.999999 99")
+    }
+
+    @Test func windowStillTakesItsDigitInFloatMode() {
+        var calc = floatCalculator()
+        press(.shiftF, .enter, .d1, on: &calc)  // WINDOW 1: inactive, but the 1 is swallowed
+        #expect(calc.lcd.text == "0.0000")
+        typeFloat("5", into: &calc)
+        #expect(calc.lcd.text == "5")
+    }
+
+    @Test func firstDigitTooBigForATinyWord() {
+        var calc = Calculator()
+        press(.shiftF, .d3, .d1, .shiftF, .sto, .oct, on: &calc)  // unsigned, word size 1, octal
+        calc.press(.d4)
+        #expect(calc.lcd.text == "0 o")
+        calc.press(.d1)
+        #expect(calc.lcd.text == "1 o")  // replaces the zero rather than following it
     }
 }
