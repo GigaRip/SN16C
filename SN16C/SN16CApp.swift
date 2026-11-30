@@ -10,9 +10,34 @@
 import Sparkle
 import SwiftUI
 
-/// Quits the app when its only window goes away.
+/// Makes sure the calculator is on screen and stays running.
+///
+/// SwiftUI doesn't always open the app's one window: when the app starts without becoming
+/// active (opened behind another app, or with Sparkle's update prompt taking the front),
+/// no calculator appears. With no window of its own, closing any other window — such as
+/// that prompt — then counted as closing the last one, and the app quit.
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    static let windowID = "main"
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // After SwiftUI has had its chance to open the window itself.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.showCalculatorIfMissing() }
+    }
+
+    /// Clicking the Dock icon brings the calculator back if it isn't showing.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showCalculatorIfMissing()
+        return true
+    }
+
+    private func showCalculatorIfMissing() {
+        let isShowing = NSApp.windows.contains { window in
+            window.isVisible && window.identifier?.rawValue.hasPrefix(Self.windowID) == true
+        }
+        if !isShowing { EnvironmentValues().openWindow(id: Self.windowID) }
+    }
 }
 
 @main
@@ -29,7 +54,7 @@ struct SN16CApp: App {
     )
 
     var body: some Scene {
-        Window("SN-16C", id: "main") {
+        Window("SN-16C", id: AppDelegate.windowID) {
             CalculatorView(model: model)
                 .fixedSize()
                 .background(WindowShadow())
