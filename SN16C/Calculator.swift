@@ -1220,7 +1220,8 @@ struct Calculator: Codable, Equatable {
     var lcd: LCD {
         var display = LCD()
         guard isOn else { return display }
-        display.prgm = programMode
+        // A program line shown in Run mode, as BST does, lights PRGM while it is up.
+        display.prgm = programMode || transient == .line
         display.f = prefix == .f
         display.g = prefix == .g
         display.carry = flags[4]

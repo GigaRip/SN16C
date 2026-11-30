@@ -1,0 +1,21 @@
+# What the HP-16C's own firmware shows, key by key, for conversion sequences.
+# Recorded from the original microcode running on a processor simulator.
+# Each sequence starts from a freshly reset calculator and takes two lines: the
+# keys, then one tab-separated entry per key. An entry is display|annunciators,
+# with |held display|held annunciators|kind added where the display differs while
+# the key is down. The display is its eleven positions, with . and , after the
+# position they belong to. Annunciators: f, g, G (out of range), C (carry), P (PRGM).
+# A line starting with ! marks the next sequence as one SN-16C knowingly differs on.
+# Regenerate with: export.py conversion <file of sequences> <file>
+! Leaving Floating Point mode, the firmware's 32-bit mantissa is one off in the last bit; SN-16C rounds exactly.
+shiftF d1 shiftF rcl d3 d5 d3 d9 d3 dot d7 d2 d9 d3 d1 shiftF chs d5 d1 chs bin swap shiftF enter d1 shiftF enter d0 swap rollDown rollDown shiftG enter
+        0 h|f	        0 h|	        0 h|f	        0 h|	 0.000      |	 5         |	 53        |	 539       |	 5,393      |	 5,393.      |	 5,393.7     |	 5,393.72    |	 5,393.729   |	 5,393.7293  |	 5,393.72931 |	 5,393.72931 |f	 5,393.729 00|	 5,393.729 05|	 5,393.729 51|	 5,393.729-51|	 01000010 .b|	 00111011 .b|	 00111011 .b|f	 00111011 .b|	 00010100 .b.|	 00010100 .b.|f	 00010100 .b.|	 00111011 .b|	 01000010 .b|	 00111011 .b|	        0 b|	        0 b|g	        0 b|
+! Leaving Floating Point mode, the firmware's 32-bit mantissa is one off in the last bit; SN-16C rounds exactly.
+shiftF d2 shiftF rcl d5 dot d6 d5 d3 d8 shiftF chs d1 d2 chs dec swap shiftF enter d1 shiftF enter d0 swap rollDown rollDown shiftG enter
+        0 h|f	        0 h|	        0 h|f	        0 h|	 0.00000    |	 0.         |	 0.6        |	 0.65       |	 0.653      |	 0.6538     |	 0.6538     |f	 0.6538   00|	 0.6538   01|	 0.6538   12|	 0.6538  -12|	      -72 d|	 87483206 .d|	 87483206 .d|f	 87483206 .d|	       30 d.|	       30 d.|f	       30 d.|	 87483206 .d|	      -72 d|	 87483206 .d|	        0 d|	        0 d|g	        0 d|
+! Leaving Floating Point mode, the firmware's 32-bit mantissa is one off in the last bit; SN-16C rounds exactly.
+shiftF d3 shiftF rcl d7 d1 d0 d0 dot d2 shiftF chs d9 d4 hex swap shiftF enter d1 shiftF enter d0 swap rollDown rollDown shiftG enter
+        0 h|f	        0 h|	        0 h|f	        0 h|	 0.0000000  |	 1         |	 10        |	 100       |	 100.       |	 100.2      |	 100.2      |f	 100.2    00|	 100.2    09|	 100.2    94|	      11F h|	 F02E6549 h|	 F02E6549 h|f	 F02E6549 h|	          h.|	          h.|f	          h.|	 F02E6549 h|	      11F h|	 F02E6549 h|	        0 h|	        0 h|g	        0 h|
+! Leaving Floating Point mode, the firmware's 32-bit mantissa is one off in the last bit; SN-16C rounds exactly.
+shiftF d2 shiftF rcl d7 d0 d0 d8 d8 d9 d2 dot d7 d7 d1 d2 chs shiftF chs d3 d5 oct swap shiftF enter d1 shiftF enter d0 swap rollDown rollDown shiftG enter
+        0 h|f	        0 h|	        0 h|f	        0 h|	 0.0000000  |	 0         |	 00        |	 008       |	 0,088      |	 00,889     |	 008,892    |	 008,892.    |	 008,892.7   |	 008,892.77  |	 008,892.771 |	 008,892.7712|	-008,892.7712|	-008,892.7712|f	-008,892.7 00|	-008,892.7 03|	-008,892.7 35|	      142 o|	 57556471 .o|	 57556471 .o|f	 57556471 .o|	 77777530 .o.|	 77777530 .o.|f	 77777530 .o.|	 57556471 .o|	      142 o|	 57556471 .o|	        0 o|	        0 o|g	        0 o|
