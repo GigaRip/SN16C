@@ -72,10 +72,21 @@ The `f` and `g` prefix keys are mouse-only, because the F key types the hexadeci
 
 SN-16C's behaviour is compared with HP's original microcode, run on a processor
 simulator kept outside this repository. Generated key sequences are fed to both, and
-the display is compared position for position after every key. Across some 50,000
-sequences covering integer arithmetic, bit operations, floating point, mode
-conversions, program entry and editing, running programs, storage registers, flags,
-and the display functions, the two agree on all but the cases listed below.
+the display is compared position for position after every key: 54,600 sequences,
+1,777,507 key presses in all.
+
+| Area | Sequences |
+|---|---|
+| Integer arithmetic and bit operations | 15,900 |
+| Floating Point mode | 13,500 |
+| Conversions between integer and floating point | 8,000 |
+| Program entry and editing | 6,200 |
+| Running programs | 6,000 |
+| Storage registers, flags and display functions | 5,000 |
+
+The two agree on all but the cases listed below. Of these sequences, 3,204 are
+recorded in `SN16CTests/Fixtures` and replayed on every test run, with no need for
+the firmware.
 
 ## Differences from the real machine
 
