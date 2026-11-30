@@ -1,3 +1,12 @@
+// -----------------------------------------------------------------------------
+// Copyright © 2026 GigaRip LLC.
+//
+// Licensed under the MIT License or the Apache License, Version 2.0, at your
+// option. See LICENSE-MIT and LICENSE-APACHE in the repository root.
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// -----------------------------------------------------------------------------
+
 import Foundation
 
 /// Legends and grid position for one key on the 4 × 10 keyboard.

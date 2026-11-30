@@ -83,6 +83,11 @@ The `f` and `g` prefix keys are mouse-only, because the F key types the hexadeci
 | `SN16C/BackView.swift` | The label on the back |
 | `SN16C/KeySound.swift` | The synthesised key click |
 | `SN16CTests/` | Engine tests, including worked examples from the handbook |
+| `SN16C/CheckForUpdatesView.swift` | The Check for Updates menu item, backed by Sparkle |
+| `release.sh` | Builds, signs, notarizes and publishes a release |
+| `build-release.sh` | Builds a signed copy for testing on another Mac without publishing |
+| `packaging/` | The disk image background, volume icon renderer and release-notes stylesheet |
+| `ReleaseNotes/` | One file of release notes per version |
 | `Tools/make-icon.swift` | Regenerates the app icon |
 | `Tools/make-screenshots.swift` | Regenerates the screenshots in this README |
 | `Screenshots/` | The images used in this README |

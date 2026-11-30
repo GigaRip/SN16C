@@ -1,9 +1,19 @@
+// -----------------------------------------------------------------------------
+// Copyright © 2026 GigaRip LLC.
+//
+// Licensed under the MIT License or the Apache License, Version 2.0, at your
+// option. See LICENSE-MIT and LICENSE-APACHE in the repository root.
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// -----------------------------------------------------------------------------
+
 // Renders the README screenshots: the front showing BEEFCAFE in hexadecimal, and the back.
 // The images are PNGs with a transparent background around the calculator's rounded case.
 //
-// This file is compiled together with the app's own sources (all but the app entry point):
+// This file is compiled together with the app's own sources, all but the app entry point
+// and the updater menu item, which need Sparkle:
 //
-//   swiftc -parse-as-library $(ls SN16C/*.swift | grep -v SN16CApp.swift) \
+//   swiftc -parse-as-library $(ls SN16C/*.swift | grep -v -E "SN16CApp|CheckForUpdatesView") \
 //       Tools/make-screenshots.swift -o /tmp/make-screenshots && /tmp/make-screenshots Screenshots
 import AppKit
 import SwiftUI
