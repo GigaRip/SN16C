@@ -133,8 +133,16 @@ struct Calculator: Codable, Equatable {
     enum Transient: Codable, Equatable {
         case show(Base)
         case text(String)
-        /// The current program line, as shown briefly after BST in Run mode.
-        case line
+        /// A program line shown in Run mode while SST, BST, R/S or a GSB label is held.
+        case line(Int)
+    }
+
+    /// What a key held in Run mode will do when it is released.
+    enum HeldAction: String, Codable {
+        /// SST: execute the line on display.
+        case step
+        /// R/S or a GSB label: start the program.
+        case run
     }
 
     /// One program line: the keystrokes that make up a single instruction.
@@ -203,7 +211,9 @@ struct Calculator: Codable, Equatable {
     var prefix: Prefix = .none
     var pending: Pending = .none
     var error: Int?
+    /// What the display shows only while a key is down.
     var transient: Transient?
+    var heldAction: HeldAction?
     var isOn = true
 
     // MARK: - Word helpers
@@ -255,11 +265,34 @@ struct Calculator: Codable, Equatable {
 
     // MARK: - Key handling
 
-    /// Processes one key press. Returns false if the key did nothing
-    /// (invalid digit for the base, or a function that isn't implemented yet).
+    /// A key pressed and released at once. Displays that exist only while a key is held
+    /// (SHOW, STATUS, MEM, the mantissa, program lines in Run mode) are gone afterwards;
+    /// use `keyDown` and `keyUp` to see them.
     @discardableResult
     mutating func press(_ key: Key) -> Bool {
+        let handled = keyDown(key)
+        keyUp()
+        return handled
+    }
+
+    /// The key is released: held displays go away, and SST, R/S and GSB, which show
+    /// their program line while held, now act.
+    mutating func keyUp() {
         transient = nil
+        switch heldAction {
+        case .step: step()
+        case .run: running = true
+        case nil: break
+        }
+        heldAction = nil
+    }
+
+    /// The key goes down. Returns false if the key did nothing
+    /// (an invalid digit for the base, or a function that isn't active in this mode).
+    @discardableResult
+    mutating func keyDown(_ key: Key) -> Bool {
+        transient = nil
+        heldAction = nil
         pausing = false
         if key == .on {
             isOn.toggle()
@@ -403,7 +436,8 @@ struct Calculator: Codable, Equatable {
             pc = line
             if pend == .gsb {
                 returnStack = []
-                running = true
+                transient = .line(line)
+                heldAction = .run
             }
             return true
         case .gotoLine:
@@ -476,12 +510,14 @@ struct Calculator: Codable, Equatable {
         case .rcl: pending = .rcl
         case .gsb: pending = .gsb
         case .gto: pending = .gto
-        case .rs:
+        case .rs:  // shows where it will start while held, and runs on release
             finishKeepingWindow()
-            running = true
-        case .sst:
+            transient = .line(nextLine)
+            heldAction = .run
+        case .sst:  // shows the line while held, and executes it on release
             finishKeepingWindow()
-            step()
+            transient = .line(nextLine)
+            heldAction = .step
         default: return false  // "." outside Floating Point mode
         }
         return true
@@ -657,7 +693,7 @@ struct Calculator: Codable, Equatable {
             entryKeys = []
         case .sst:  // BST
             pc = pc == 0 ? program.count : pc - 1
-            transient = .line
+            transient = .line(pc)
         case .swap: break  // PSE
         default: return false
         }
@@ -678,6 +714,10 @@ struct Calculator: Codable, Equatable {
         liftEnabled = true
         windowOffset = 0
     }
+
+    /// The line that will execute next: line 000 is only the top of memory, so from
+    /// there it is line 001, if there is one.
+    var nextLine: Int { pc == 0 && !program.isEmpty ? 1 : pc }
 
     /// For the functions that end digit entry but leave a scrolled display where it is:
     /// storing, and moving around or starting a program.
@@ -1221,7 +1261,9 @@ struct Calculator: Codable, Equatable {
         var display = LCD()
         guard isOn else { return display }
         // A program line shown in Run mode, as BST does, lights PRGM while it is up.
-        display.prgm = programMode || transient == .line
+        var shownLine: Int?
+        if case .line(let line) = transient { shownLine = line }
+        display.prgm = programMode || shownLine != nil
         display.f = prefix == .f
         display.g = prefix == .g
         display.carry = flags[4]
@@ -1237,8 +1279,8 @@ struct Calculator: Codable, Equatable {
         if text == nil, running { text = " Running" }
         if let text {
             for (i, ch) in text.prefix(LCD.cellCount - 1).enumerated() { display.cells[i + 1].char = ch }
-        } else if programMode || transient == .line {
-            display.cells = lineCells(pc)
+        } else if programMode || shownLine != nil {
+            display.cells = lineCells(shownLine ?? pc)
         } else if case .show(let shownBase) = transient {
             display.cells = numberCells(x, shownBase, offset: windowOffset)
         } else if floatMode {

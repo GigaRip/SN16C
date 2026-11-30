@@ -72,10 +72,10 @@ struct FirmwareTests {
         var calc = Calculator()
         for (step, name) in keys.enumerated() {
             guard let key = Key(rawValue: name) else { return "unknown key \(name)" }
-            calc.press(key)
-            if calc.running { calc.run(maxSteps: 200_000) }
+            calc.keyDown(key)
             let held = snapshot(calc.lcd)
-            calc.transient = nil
+            calc.keyUp()
+            if calc.running { calc.run(maxSteps: 200_000) }
             let shown = snapshot(calc.lcd)
 
             let fields = entries[step].split(separator: "|", omittingEmptySubsequences: false).map(String.init)
@@ -83,8 +83,8 @@ struct FirmwareTests {
                 return "step \(step + 1) (\(name)): firmware \"\(fields[0])\" [\(fields[1])], SN-16C \"\(shown.display)\" [\(shown.annunciators)]"
             }
             // A display that exists only while the key is down: SHOW, STATUS, MEM, the
-            // mantissa, and the line shown by BST.
-            if fields.count == 5, fields[4] == "display", held.display != fields[2] || held.annunciators != fields[3] {
+            // mantissa, and the program line shown by SST, BST, R/S and GSB in Run mode.
+            if fields.count == 5, held.display != fields[2] || held.annunciators != fields[3] {
                 return "step \(step + 1) (\(name)) while held: firmware \"\(fields[2])\" [\(fields[3])], SN-16C \"\(held.display)\" [\(held.annunciators)]"
             }
         }

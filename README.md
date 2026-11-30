@@ -41,6 +41,12 @@ The built app is `build/Build/Products/Debug/SN-16C.app`.
 
 Click the keys as you would press them. The gold `f` and blue `g` keys select the gold legend above a key and the blue legend on its front face.
 
+Keys can be held down, and holding matters as it does on the real machine:
+
+- SHOW, STATUS, MEM and the mantissa display stay up for as long as the key is held.
+- In Run mode, SST, R/S and GSB with a label show the program line while held and act when released.
+- In Program mode, SST and BST keep stepping through the program while held.
+
 The window has no title bar:
 
 - **Move it** by dragging the case.
@@ -74,9 +80,6 @@ and the display functions, the two agree on all but the cases listed below.
 ## Differences from the real machine
 
 - **Speed.** Programs run far faster than on the original.
-- **Held keys.** SHOW, STATUS, MEM and the mantissa display stay up for a moment instead
-  of for as long as the key is held. In Run mode the real machine shows the program line
-  while SST, R/S or a GSB label is held and acts on release; SN-16C acts on the press.
 - **Leaving Floating Point mode.** The 32-bit mantissa this produces is correctly
   rounded. The real machine's is occasionally one off in the last bit, in roughly one
   conversion in a thousand, when the exact value falls very close to a rounding boundary.

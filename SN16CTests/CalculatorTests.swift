@@ -22,6 +22,13 @@ struct CalculatorTests {
         for ch in text { calc.press(keys[ch]!) }
     }
 
+    /// Presses the keys and leaves the last one down, for displays that last only
+    /// while a key is held.
+    private func hold(_ keys: Key..., on calc: inout Calculator) {
+        for key in keys.dropLast() { calc.press(key) }
+        if let last = keys.last { calc.keyDown(last) }
+    }
+
     private func press(_ keys: Key..., on calc: inout Calculator) {
         for key in keys { calc.press(key) }
     }
@@ -29,7 +36,7 @@ struct CalculatorTests {
     @Test func powerOnState() {
         var calc = Calculator()
         #expect(calc.lcd.text == "0 h")
-        press(.shiftF, .dot, on: &calc)
+        hold(.shiftF, .dot, on: &calc)
         #expect(calc.lcd.text == "2-16-0000")
     }
 
@@ -255,7 +262,7 @@ struct CalculatorTests {
         #expect(calc.lcd.text == "155,207.00")
         #expect(calc.wordSize == 56)
         #expect(calc.y == 0)
-        press(.shiftF, .dot, on: &calc)
+        hold(.shiftF, .dot, on: &calc)
         #expect(calc.lcd.text == "2-56-0000")
     }
 
@@ -315,7 +322,7 @@ struct CalculatorTests {
         typeFloat("45", into: &calc)
         press(.shiftG, .oct, on: &calc)
         #expect(calc.lcd.text == "6.708")
-        press(.shiftF, .bsp, on: &calc)
+        hold(.shiftF, .bsp, on: &calc)
         #expect(calc.lcd.text == "6708203932")
     }
 
@@ -557,10 +564,10 @@ struct CalculatorTests {
 
     @Test func programMemoryAllocation() {
         var calc = Calculator()
-        press(.shiftF, .d0, on: &calc)
+        hold(.shiftF, .d0, on: &calc)
         #expect(calc.lcd.text == "P-0  r-101")
         press(.shiftG, .rs, .d1, on: &calc)
-        press(.shiftF, .d0, on: &calc)
+        hold(.shiftF, .d0, on: &calc)
         #expect(calc.lcd.text == "P-6  r-098")
     }
 
@@ -785,7 +792,7 @@ struct CalculatorTests {
         #expect(calc.lcd.text == "001-  44 .5")
         press(.shiftF, .rcl, .dot, on: &calc)  // FLOAT . is three codes
         #expect(calc.lcd.text == "002-42,45,48")
-        press(.shiftF, .dot, on: &calc)  // STATUS is shown, not recorded
+        hold(.shiftF, .dot, on: &calc)  // STATUS is shown, not recorded
         #expect(calc.lcd.text == "2-16-0000")
         #expect(calc.program.count == 2)
     }
@@ -795,5 +802,39 @@ struct CalculatorTests {
         press(.d0, .divide, on: &calc)
         #expect(calc.lcd.text == "Error 0")
         #expect(calc.lcd.cells[1].char == " " && calc.lcd.cells[2].char == "E")
+    }
+
+    @Test func heldKeysShowLinesAndActOnRelease() {
+        var calc = Calculator()
+        // 001 LBL A, 002 1, 003 +, 004 RTN
+        press(.shiftG, .rs, .shiftG, .gto, .a, .d1, .add, .shiftG, .gsb, .shiftG, .rs, on: &calc)
+        press(.d5, .enter, on: &calc)
+
+        // GSB A shows the label's line while the key is down and runs on release.
+        hold(.gsb, .a, on: &calc)
+        #expect(calc.lcd.text == "001-43,22, A")
+        #expect(calc.lcd.prgm)
+        #expect(!calc.running)
+        calc.keyUp()
+        #expect(calc.running)
+        calc.run(maxSteps: 1000)
+        #expect(calc.lcd.text == "6 h")
+
+        // SST shows the line it is about to execute and executes it on release.
+        press(.gto, .a, on: &calc)
+        hold(.sst, on: &calc)
+        #expect(calc.lcd.text == "001-43,22, A")
+        calc.keyUp()
+        #expect(calc.lcd.text == "6 h")
+        hold(.sst, on: &calc)
+        #expect(calc.lcd.text == "002-     1")
+        calc.keyUp()
+        #expect(calc.lcd.text == "1 h")
+
+        // STATUS is there only while the key is down.
+        hold(.shiftF, .dot, on: &calc)
+        #expect(calc.lcd.text == "2-16-0000")
+        calc.keyUp()
+        #expect(calc.lcd.text == "1 h")
     }
 }

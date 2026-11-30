@@ -10,13 +10,15 @@
 import AppKit
 import Observation
 
-/// Owns the calculator state, persists it (continuous memory), and times out transient displays.
+/// Owns the calculator state, persists it (continuous memory), and handles what takes
+/// time: keys being held, keys repeating, and programs running.
 @Observable
 final class CalculatorModel {
     private static let storageKey = "calculatorState"
 
     private(set) var calculator: Calculator
-    private var transientTask: Task<Void, Never>?
+    private var releaseTask: Task<Void, Never>?
+    private var repeatTask: Task<Void, Never>?
     private var runTask: Task<Void, Never>?
     /// False during the dark half of the "running" flash.
     private var runningShown = true
@@ -37,6 +39,7 @@ final class CalculatorModel {
            let saved = try? JSONDecoder().decode(Calculator.self, from: data) {
             calculator = saved
             calculator.transient = nil
+            calculator.heldAction = nil
             // Like the real machine, it always wakes up in Run mode with nothing running.
             calculator.programMode = false
             calculator.running = false
@@ -51,19 +54,50 @@ final class CalculatorModel {
         self.calculator = calculator
     }
 
-    func press(_ key: Key) {
-        if !calculator.press(key) { NSSound.beep() }
+    /// A key goes down, under the pointer or on the Mac keyboard.
+    func keyDown(_ key: Key) {
+        releaseTask?.cancel()
+        repeatTask?.cancel()
+        let wasBackStep = calculator.prefix == .g
+        if !calculator.keyDown(key) { NSSound.beep() }
+        save()
+        runProgramIfNeeded()  // stops the loop if this key halted a running program
+
+        // In Program mode SST and BST move on through memory for as long as they are held.
+        if calculator.programMode, key == .sst {
+            repeatTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(0.6))
+                while !Task.isCancelled, let self, self.calculator.programMode {
+                    if wasBackStep { self.calculator.press(.shiftG) }
+                    self.calculator.press(.sst)
+                    try? await Task.sleep(for: .seconds(0.15))
+                }
+            }
+        }
+    }
+
+    /// The key comes back up: held displays go away, and SST, R/S and GSB act.
+    func keyUp() {
+        releaseTask?.cancel()
+        repeatTask?.cancel()
+        calculator.keyUp()
         save()
         runProgramIfNeeded()
+    }
 
-        // SHOW / STATUS / MEM stay up briefly, standing in for holding the key down.
-        transientTask?.cancel()
-        if calculator.transient != nil {
-            transientTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(1.5))
-                guard !Task.isCancelled else { return }
-                self?.calculator.transient = nil
-            }
+    /// A press with nothing to say how long the key was down, as VoiceOver and other
+    /// accessibility clients send. Anything shown only while a key is held stays up
+    /// for a moment, standing in for the hold.
+    func press(_ key: Key) {
+        keyDown(key)
+        guard calculator.transient != nil else {
+            keyUp()
+            return
+        }
+        releaseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled else { return }
+            self?.keyUp()
         }
     }
 

@@ -209,9 +209,18 @@ private struct RadicalGlyph: Shape {
 }
 
 /// A key with its gold f-legend above it.
+///
+/// The key reports going down and coming up separately, because the calculator shows
+/// some things only while a key is held. A press that arrives with no down and up,
+/// which is how accessibility clients activate a button, is reported as `onPress`.
 struct KeyCell: View {
     let spec: KeySpec
-    let action: () -> Void
+    let onDown: () -> Void
+    let onUp: () -> Void
+    let onPress: () -> Void
+
+    @State private var pointerIsDown = false
+    @State private var lastPointerUp = Date.distantPast
 
     var body: some View {
         VStack(spacing: 0) {
@@ -220,8 +229,21 @@ struct KeyCell: View {
                 .fixedSize()
                 .frame(width: Metrics.keyWidth, height: Metrics.legendHeight - 4, alignment: .bottom)
                 .padding(.bottom, 4)
-            Button(action: action) { Color.clear }
-                .buttonStyle(KeyCapStyle(spec: spec))
+            Button {
+                // A click has already been handled as a down and an up.
+                if !pointerIsDown, Date().timeIntervalSince(lastPointerUp) > 0.3 { onPress() }
+            } label: {
+                Color.clear
+            }
+            .buttonStyle(KeyCapStyle(spec: spec) { isDown in
+                pointerIsDown = isDown
+                if isDown {
+                    onDown()
+                } else {
+                    lastPointerUp = Date()
+                    onUp()
+                }
+            })
                 .frame(
                     width: Metrics.keyWidth,
                     height: spec.key == .enter ? Metrics.keyHeight + Metrics.pitchY : Metrics.keyHeight)
@@ -257,6 +279,7 @@ private struct KeyColors {
 /// the main legend and a slanted front face for the blue g-legend.
 private struct KeyCapStyle: ButtonStyle {
     let spec: KeySpec
+    let pressedChanged: (Bool) -> Void
 
     private static let frontHeight: CGFloat = 19
     private static let bevelHeight: CGFloat = 3.15
@@ -287,6 +310,7 @@ private struct KeyCapStyle: ButtonStyle {
         // Click as the key goes down, not when it is released.
         .onChange(of: pressed) { _, isDown in
             if isDown { KeySound.shared.play() }
+            pressedChanged(isDown)
         }
     }
 

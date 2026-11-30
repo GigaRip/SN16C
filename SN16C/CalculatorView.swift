@@ -85,16 +85,22 @@ struct CalculatorView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
-        .onKeyPress(phases: .down) { press in
+        // Down and up are reported separately so a key can be held; the system's own
+        // key repeat is left out.
+        .onKeyPress(phases: [.down, .up]) { press in
             if press.modifiers.contains(.command) {
                 // There is no window to close separately from the app, so Cmd-W quits.
-                guard press.characters.lowercased() == "w" else { return .ignored }
+                guard press.phase == .down, press.characters.lowercased() == "w" else { return .ignored }
                 NSApp.terminate(nil)
                 return .handled
             }
             guard !showingBack, let key = Self.key(for: press) else { return .ignored }
-            KeySound.shared.play()
-            model.press(key)
+            if press.phase == .down {
+                KeySound.shared.play()
+                model.keyDown(key)
+            } else {
+                model.keyUp()
+            }
             return .handled
         }
         .onAppear { focused = true }
@@ -225,7 +231,11 @@ struct CalculatorView: View {
                         y: Metrics.pitchY * CGFloat(group.row) + (group.hasLabelsBelow ? -3 : 8))
             }
             ForEach(KeyLayout.keys) { spec in
-                KeyCell(spec: spec) { model.press(spec.key) }
+                KeyCell(
+                    spec: spec,
+                    onDown: { model.keyDown(spec.key) },
+                    onUp: { model.keyUp() },
+                    onPress: { model.press(spec.key) })
                     .offset(x: Metrics.pitchX * CGFloat(spec.col), y: Metrics.pitchY * CGFloat(spec.row))
             }
         }
