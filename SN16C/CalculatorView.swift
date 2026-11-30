@@ -42,30 +42,20 @@ enum Palette {
 struct CalculatorView: View {
     let model: CalculatorModel
     @FocusState private var focused: Bool
+    /// True while the calculator is turned over to show its back.
+    @State private var showingBack = false
 
     var body: some View {
-        VStack(spacing: 14) {
-            bezel
-            keyboardPanel
+        ZStack {
+            front
+                .modifier(FlipFace(angle: showingBack ? 180 : 0, isBack: false))
+                .allowsHitTesting(!showingBack)
+            BackView()
+                .contentShape(Rectangle())
+                .onTapGesture { flip() }
+                .modifier(FlipFace(angle: showingBack ? 180 : 0, isBack: true))
+                .allowsHitTesting(showingBack)
         }
-        .padding(.horizontal, Metrics.bodyMargin)
-        .padding(.bottom, Metrics.bodyBottom)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Palette.body)
-                // The case's top edge bends away, catching a little more light on the end caps.
-                .overlay(alignment: .top) {
-                    Color.white.opacity(0.07).frame(height: Metrics.bendHeight)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [Color(white: 0.30), Color(white: 0.04)],
-                                startPoint: .top, endPoint: .bottom),
-                            lineWidth: 1))
-        )
         // With no title bar, the window controls live in a right-click menu on the case.
         .contextMenu {
             Button("About SN-16C") {
@@ -93,12 +83,43 @@ struct CalculatorView: View {
                 NSApp.terminate(nil)
                 return .handled
             }
-            guard let key = Self.key(for: press) else { return .ignored }
+            guard !showingBack, let key = Self.key(for: press) else { return .ignored }
             KeySound.shared.play()
             model.press(key)
             return .handled
         }
         .onAppear { focused = true }
+    }
+
+    /// Turns the calculator over, or face up again.
+    private func flip() {
+        withAnimation(.easeInOut(duration: FlipFace.duration)) { showingBack.toggle() }
+        WindowShadow.follow(for: FlipFace.duration + 0.1)
+    }
+
+    private var front: some View {
+        VStack(spacing: 14) {
+            bezel
+            keyboardPanel
+        }
+        .padding(.horizontal, Metrics.bodyMargin)
+        .padding(.bottom, Metrics.bodyBottom)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Palette.body)
+                // The case's top edge bends away, catching a little more light on the end caps.
+                .overlay(alignment: .top) {
+                    Color.white.opacity(0.07).frame(height: Metrics.bendHeight)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color(white: 0.30), Color(white: 0.04)],
+                                startPoint: .top, endPoint: .bottom),
+                            lineWidth: 1))
+        )
     }
 
     // MARK: - Bezel
@@ -110,7 +131,9 @@ struct CalculatorView: View {
                 .padding(.top, 26 + Metrics.bendHeight)
                 .padding(.bottom, 26)
             Spacer()
-            Badge()
+            Button(action: flip) { Badge() }
+                .buttonStyle(.plain)
+                .help("Turn the calculator over")
                 .padding(.top, 20 + Metrics.bendHeight)
                 .padding(.trailing, 16)
         }
@@ -249,6 +272,31 @@ struct CalculatorView: View {
         case ".": return .dot
         default: return nil
         }
+    }
+}
+
+/// One face of the calculator as it turns over about its vertical axis.
+/// The face is hidden while it points away from the viewer.
+private struct FlipFace: ViewModifier, Animatable {
+    static let duration = 0.55
+
+    /// 0 with the front showing, 180 with the back showing.
+    var angle: Double
+    let isBack: Bool
+
+    var animatableData: Double {
+        get { angle }
+        set { angle = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        // Shrink slightly mid-turn so the near edge stays inside the window.
+        let midTurn = sin(angle * .pi / 180)
+        content
+            .opacity((angle < 90) != isBack ? 1 : 0)
+            .rotation3DEffect(
+                .degrees(isBack ? angle - 180 : angle), axis: (x: 0, y: 1, z: 0), perspective: 0.25)
+            .scaleEffect(1 - 0.22 * midTurn)
     }
 }
 
