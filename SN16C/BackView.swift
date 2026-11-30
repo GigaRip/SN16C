@@ -66,7 +66,10 @@ struct BackView: View {
     private func keyBox(_ context: inout GraphicsContext, _ label: String, center: CGPoint, width: CGFloat) {
         let rect = CGRect(x: center.x - width / 2, y: center.y - 8, width: width, height: 16)
         stroke(&context, Path(roundedRect: rect, cornerRadius: 1), width: 1.3)
-        text(&context, label, at: center, size: 10.5)
+        // Text is centred on its line, which leaves room for descenders, so a legend in
+        // capitals sits high. Lower those to centre the capitals themselves.
+        let drop: CGFloat = label.contains(where: \.isUppercase) ? 1 : 0
+        text(&context, label, at: CGPoint(x: center.x, y: center.y + drop), size: 10.5)
     }
 
     // MARK: Case
@@ -188,7 +191,7 @@ struct BackView: View {
         let bottom = top + header + row * CGFloat(entries.count)
         stroke(&context, Path(CGRect(x: left, y: top, width: width, height: bottom - top)), width: 1.8)
         stroke(&context, lines([CGPoint(x: left + 18, y: top), CGPoint(x: left + 18, y: bottom)]))
-        text(&context, "Error", at: CGPoint(x: left + 18 + (width - 18) / 2, y: top + header / 2), size: 12)
+        text(&context, "Error", at: CGPoint(x: left + 18 + (width - 18) / 2, y: top + header / 2 + 1), size: 12)
         for (index, entry) in entries.enumerated() {
             let y = top + header + row * CGFloat(index)
             stroke(&context, lines([CGPoint(x: left, y: y), CGPoint(x: left + width, y: y)]))
@@ -208,7 +211,7 @@ struct BackView: View {
         let bottom = top + header + row * CGFloat(entries.count)
         stroke(&context, Path(CGRect(x: left, y: top, width: width, height: bottom - top)), width: 1.8)
         stroke(&context, lines([CGPoint(x: left + 18, y: top), CGPoint(x: left + 18, y: bottom)]))
-        text(&context, "SF", at: CGPoint(x: left + 18 + (width - 18) / 2, y: top + header / 2), size: 12)
+        text(&context, "SF", at: CGPoint(x: left + 18 + (width - 18) / 2, y: top + header / 2 + 1), size: 12)
         for (index, entry) in entries.enumerated() {
             let y = top + header + row * CGFloat(index)
             stroke(&context, lines([CGPoint(x: left, y: y), CGPoint(x: left + width, y: y)]))
@@ -234,8 +237,8 @@ struct BackView: View {
         for x in [opRight, cRight, gRight] {
             stroke(&context, lines([CGPoint(x: x, y: top), CGPoint(x: x, y: bottom)]))
         }
-        text(&context, "C", at: CGPoint(x: (opRight + cRight) / 2, y: top + header / 2), size: 12)
-        text(&context, "G", at: CGPoint(x: (cRight + gRight) / 2, y: top + header / 2), size: 12)
+        text(&context, "C", at: CGPoint(x: (opRight + cRight) / 2, y: top + header / 2 + 1), size: 12)
+        text(&context, "G", at: CGPoint(x: (cRight + gRight) / 2, y: top + header / 2 + 1), size: 12)
 
         for (index, entry) in rows.enumerated() {
             let y = top + header + row * CGFloat(index)
@@ -270,16 +273,20 @@ struct BackView: View {
     /// The bit-movement pictures for SL, SR, ASR, RL, RR, RLC and RRC.
     private func drawShiftDiagram(_ context: inout GraphicsContext, _ kind: Int, y: CGFloat, from x0: CGFloat, to x1: CGFloat) {
         let leftward = [0, 3, 5].contains(kind)  // SL, RL, RLC move bits left
-        let box: CGFloat = 11, gap: CGFloat = 13, loop = y + 11
-        // The carry box sits at the end the bits fall off; the word fills the rest.
-        let carryX = leftward ? x0 + 12 : x1 - 12 - box
-        let wordLeft = leftward ? carryX + box + gap : x0 + 12
-        let wordRight = leftward ? x1 - 12 : carryX - gap
+        let box: CGFloat = 11, gap: CGFloat = 18, loop = y + 11
+        // The carry box sits at the end the bits fall off; the word fills the rest. On the
+        // right the box stands hard against the loop; on the left it is set in from it.
+        let carryX = leftward ? x0 + 12 : x1 - 5 - box
+        // SL and SR have no loop, and share one shorter word: its right end in line with
+        // the words of ASR, RR and RRC, its left end set in to leave room for the C or o.
+        let plainShift = kind < 2
+        let wordLeft = plainShift ? x0 + 33 : leftward ? carryX + box + gap : x0 + 12
+        let wordRight = plainShift ? x1 - 5 - box - gap : leftward ? x1 - 12 : carryX - gap
         let word = CGRect(x: wordLeft, y: y - 4.5, width: wordRight - wordLeft, height: 9)
 
         stroke(&context, Path(word), width: 1.1)
-        // SL has no loop running round its carry box, so the box sits out at the left
-        // edge, in line with the loops on the rows below.
+        // SL's carry box sits out at the left edge, in line with the loops on the rows
+        // below and with SR's o.
         let carry = CGRect(x: kind == 0 ? x0 + 3 : carryX, y: y - box / 2, width: box, height: box)
         stroke(&context, Path(carry), width: 1.1)
         text(&context, "C", at: CGPoint(x: carry.midX, y: y), size: 8.5)
@@ -294,11 +301,12 @@ struct BackView: View {
 
         switch kind {
         case 0:  // SL: a zero comes in at the right
-            text(&context, "o", at: CGPoint(x: x1 - 2, y: y - 1), size: 11)
-            arrow(&context, [CGPoint(x: x1 - 8, y: y), CGPoint(x: wordRight, y: y)])
+            // The o stands where the carry boxes of the rightward rows do.
+            text(&context, "o", at: CGPoint(x: x1 - 5 - box / 2, y: y - 1), size: 11)
+            arrow(&context, [CGPoint(x: x1 - 5 - box, y: y), CGPoint(x: wordRight, y: y)])
         case 1:  // SR: a zero comes in at the left
-            text(&context, "o", at: CGPoint(x: x0 + 1, y: y - 1), size: 11)
-            arrow(&context, [CGPoint(x: x0 + 7, y: y), CGPoint(x: wordLeft, y: y)])
+            text(&context, "o", at: CGPoint(x: x0 + 3 + box / 2, y: y - 1), size: 11)
+            arrow(&context, [CGPoint(x: x0 + 3 + box, y: y), CGPoint(x: wordLeft, y: y)])
         case 2:  // ASR: the sign bit is copied back into itself
             arrow(&context, [
                 CGPoint(x: wordLeft + 12, y: y + 4.5), CGPoint(x: wordLeft + 12, y: loop), CGPoint(x: wordLeft - 9, y: loop),
