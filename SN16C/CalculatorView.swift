@@ -131,7 +131,7 @@ struct CalculatorView: View {
 
     /// The glass, sunk behind a bevelled silver lip.
     private var lcdWindow: some View {
-        LCDView(lcd: model.calculator.lcd)
+        LCDView(lcd: model.lcd)
             .frame(width: Metrics.lcdWidth)
             .overlay(alignment: .top) {
                 LinearGradient(colors: [.black.opacity(0.30), .clear], startPoint: .top, endPoint: .bottom)

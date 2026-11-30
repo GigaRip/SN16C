@@ -9,6 +9,19 @@ final class CalculatorModel {
     private(set) var calculator: Calculator
     private var transientTask: Task<Void, Never>?
     private var runTask: Task<Void, Never>?
+    /// False during the dark half of the "running" flash.
+    private var runningShown = true
+
+    private static let flashInterval = 0.3
+
+    /// What the display shows: the calculator's own LCD, with "running" blinking while a program runs.
+    var lcd: LCD {
+        var lcd = calculator.lcd
+        if calculator.running, calculator.error == nil, !runningShown {
+            lcd.cells = [LCD.Cell](repeating: LCD.Cell(), count: LCD.cellCount)
+        }
+        return lcd
+    }
 
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.storageKey),
@@ -44,8 +57,12 @@ final class CalculatorModel {
     private func runProgramIfNeeded() {
         runTask?.cancel()
         guard calculator.running else { return }
+        runningShown = true
+        let started = Date()
         runTask = Task { @MainActor [weak self] in
             while let self, self.calculator.running, !Task.isCancelled {
+                let phase = Int(Date().timeIntervalSince(started) / Self.flashInterval)
+                if self.runningShown != phase.isMultiple(of: 2) { self.runningShown.toggle() }
                 for _ in 0..<25 where self.calculator.running && !self.calculator.pausing {
                     self.calculator.step()
                 }
