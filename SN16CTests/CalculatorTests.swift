@@ -570,4 +570,76 @@ struct CalculatorTests {
         #expect(player.duration > 0.03 && player.duration < 0.05)
         #expect(player.numberOfChannels == 1)
     }
+
+    // MARK: - Behaviour confirmed against the HP-16C's own firmware
+
+    @Test func digitEntryKeepsAPositionForEveryKey() {
+        var calc = Calculator()
+        press(.d0, .d0, .d7, on: &calc)
+        #expect(calc.lcd.text == "007 h")
+        calc.press(.enter)
+        #expect(calc.lcd.text == "7 h")
+
+        // 65535 at word size 16 is -1, shown across the five digits keyed.
+        calc.press(.dec)
+        type("65535", into: &calc)
+        #expect(calc.lcd.text == "-00001 d")
+        calc.press(.d9)  // a sixth digit doesn't fit and is ignored
+        #expect(calc.lcd.text == "-00001 d")
+    }
+
+    @Test func minusSignShowsOnNumbersWiderThanTheDisplay() {
+        var calc = Calculator()
+        press(.d2, .d0, .shiftF, .sto, .dec, on: &calc)  // word size 32
+        type("2147483647", into: &calc)
+        calc.press(.chs)
+        #expect(calc.lcd.text == "-47483647 .d")
+    }
+
+    @Test func changeSignSavesLastX() {
+        var calc = Calculator()
+        type("8", into: &calc)
+        press(.chs, .shiftG, .enter, on: &calc)  // CHS, LSTx
+        #expect(calc.lcd.text == "8 h")
+    }
+
+    @Test func multiplyOverflowKeepsLowBitsAndSign() {
+        var calc = Calculator()
+        press(.d2, .d0, .shiftF, .sto, on: &calc)  // word size 32
+        type("80000000", into: &calc)
+        calc.press(.enter)
+        type("8", into: &calc)
+        calc.press(.multiply)
+        #expect(calc.lcd.text == "80000000 h")
+        #expect(calc.flags[5])
+    }
+
+    @Test func onesComplementKeepsNegativeZero() {
+        var calc = Calculator()
+        press(.shiftF, .d1, .d5, .shiftF, .sto, on: &calc)  // 1's complement, word size 5
+        type("1F", into: &calc)  // negative zero
+        calc.press(.enter)
+        type("F", into: &calc)
+        calc.press(.multiply)
+        #expect(calc.lcd.text == "1F h")
+        #expect(!calc.flags[5])
+
+        press(.shiftG, .oct, on: &calc)  // its square root is itself, with no error
+        #expect(calc.lcd.text == "1F h")
+        type("1", into: &calc)
+        calc.press(.divide)
+        #expect(calc.lcd.text == "1F h")
+    }
+
+    @Test func doubleRemainderFailsWhenQuotientExceeds64Bits() {
+        var calc = Calculator()
+        press(.shiftF, .d3, .d0, .shiftF, .sto, on: &calc)  // unsigned, word size 64
+        type("1", into: &calc)
+        calc.press(.enter)  // low word
+        type("FFFFFFFFFFFFFFFF", into: &calc)
+        calc.press(.enter)  // high word
+        type("2", into: &calc)
+        press(.shiftG, .d9, on: &calc)  // DBLR
+        #expect(calc.lcd.text == "Error 0")
+    }
 }

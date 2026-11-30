@@ -179,6 +179,9 @@ struct Calculator: Codable, Equatable {
     var lineDigits: [Int] = []
 
     var entering = false
+    /// Digits keyed so far in Integer mode. The display keeps a position for each one,
+    /// so leading zeros show while a number is being keyed in.
+    var entryDigitCount = 0
     var liftEnabled = true
     var windowOffset = 0
     var prefix: Prefix = .none
@@ -395,8 +398,9 @@ struct Calculator: Codable, Equatable {
             liftEnabled = false
             windowOffset = 0
         case .bsp:
-            if entering, x >= UInt64(base.rawValue) {
+            if entering, entryDigitCount > 1 {
                 x /= UInt64(base.rawValue)
+                entryDigitCount -= 1
             } else {
                 x = 0
                 entering = false
@@ -411,6 +415,7 @@ struct Calculator: Codable, Equatable {
             finish()
         case .chs:
             let old = x
+            lastX = x
             if complement == .unsigned {
                 x = (0 &- x) & mask
                 flags[5] = old != 0
@@ -545,6 +550,7 @@ struct Calculator: Codable, Equatable {
             let (neg, mag) = signMagnitude(x)
             if neg, mag > maxMagnitude(negative: false) {
                 flags[5] = true
+                lastX = x
                 finish()
             } else {
                 flags[5] = false
@@ -555,7 +561,13 @@ struct Calculator: Codable, Equatable {
         case .multiply: doubleMultiply()
         case .oct:  // √x
             let (neg, mag) = signMagnitude(x)
-            guard !neg else { throw CalcError(code: 0) }
+            // 1's complement negative zero has a square root: itself.
+            guard !neg || mag == 0 else { throw CalcError(code: 0) }
+            if neg {
+                flags[4] = false
+                unary(x)
+                break
+            }
             var r = UInt64(Double(mag).squareRoot())
             while r.multipliedReportingOverflow(by: r).overflow || r * r > mag { r -= 1 }
             while !(r + 1).multipliedReportingOverflow(by: r + 1).overflow, (r + 1) * (r + 1) <= mag { r += 1 }
@@ -643,9 +655,11 @@ struct Calculator: Codable, Equatable {
             let (sum, overflow2) = product.addingReportingOverflow(UInt64(d))
             guard !overflow, !overflow2, sum <= mask else { return false }
             x = sum
+            entryDigitCount += 1
         } else {
             push(UInt64(d) <= mask ? UInt64(d) : 0)
             entering = true
+            entryDigitCount = 1
         }
         liftEnabled = true
         windowOffset = 0
@@ -853,20 +867,23 @@ struct Calculator: Codable, Equatable {
             flags[5] = !inRange(signedValue(a) - signedValue(b))
         case .multiply:
             let product = UInt128(aMag) * UInt128(bMag)
-            let negative = aNeg != bNeg && product != 0
-            let limit = maxMagnitude(negative: negative)
-            if product > UInt128(limit) {
-                let keep = complement == .unsigned ? mask : mask >> 1
-                result = encode(negative: negative, magnitude: UInt64(truncatingIfNeeded: product) & keep)
-                flags[5] = true
-            } else {
-                result = encode(negative: negative, magnitude: UInt64(product))
-                flags[5] = false
+            // In 1's complement a zero product of unlike signs is negative zero.
+            let negative = aNeg != bNeg && (product != 0 || complement == .ones)
+            let overflow = product > UInt128(maxMagnitude(negative: negative))
+            let low = UInt64(truncatingIfNeeded: product)
+            switch complement {
+            case .unsigned:
+                result = low & mask
+            case .twos, .ones:
+                let bits = negative ? (complement == .twos ? 0 &- low : ~low) : low
+                // Out of range, the low-order bits are kept and the sign bit is made right.
+                result = overflow ? (bits & (mask >> 1)) | (negative ? signBit : 0) : bits & mask
             }
+            flags[5] = overflow
         case .divide:
             guard bMag != 0 else { throw CalcError(code: 0) }
             let quotient = aMag / bMag
-            let negative = aNeg != bNeg && quotient != 0
+            let negative = aNeg != bNeg && (quotient != 0 || complement == .ones)
             let overflow = quotient > maxMagnitude(negative: negative)
             result = encode(negative: negative, magnitude: overflow ? quotient & (mask >> 1) : quotient)
             flags[4] = aMag % bMag != 0
@@ -874,7 +891,7 @@ struct Calculator: Codable, Equatable {
         case .remainder:
             guard bMag != 0 else { throw CalcError(code: 0) }
             let rem = aMag % bMag
-            result = encode(negative: aNeg && rem != 0, magnitude: rem)
+            result = encode(negative: aNeg && (rem != 0 || complement == .ones), magnitude: rem)
         }
         binary(result)
     }
@@ -884,7 +901,8 @@ struct Calculator: Codable, Equatable {
         let (aNeg, aMag) = signMagnitude(y)
         let (bNeg, bMag) = signMagnitude(x)
         let product = UInt128(aMag) * UInt128(bMag)
-        let bits = encodeDouble(negative: aNeg != bNeg && product != 0, magnitude: product)
+        let bits = encodeDouble(
+            negative: aNeg != bNeg && (product != 0 || complement == .ones), magnitude: product)
         lastX = x
         y = UInt64(truncatingIfNeeded: bits) & mask
         x = UInt64(truncatingIfNeeded: bits >> UInt128(wordSize)) & mask
@@ -902,9 +920,11 @@ struct Calculator: Codable, Equatable {
         let rem = UInt64(nMag % UInt128(dMag))
         let result: UInt64
         if remainder {
-            result = encode(negative: nNeg && rem != 0, magnitude: rem)
+            // The remainder is only defined while the quotient fits in 64 bits.
+            guard quotient <= UInt128(UInt64.max) else { throw CalcError(code: 0) }
+            result = encode(negative: nNeg && (rem != 0 || complement == .ones), magnitude: rem)
         } else {
-            let negative = nNeg != dNeg && quotient != 0
+            let negative = nNeg != dNeg && (quotient != 0 || complement == .ones)
             // The quotient must fit in a single word.
             guard quotient <= UInt128(maxMagnitude(negative: negative)) else { throw CalcError(code: 0) }
             result = encode(negative: negative, magnitude: UInt64(quotient))
@@ -1024,9 +1044,13 @@ struct Calculator: Codable, Equatable {
         return (false, s)
     }
 
-    func numberCells(_ value: UInt64, _ base: Base, offset: Int) -> [LCD.Cell] {
+    func numberCells(_ value: UInt64, _ base: Base, offset: Int, minimumDigits: Int = 0) -> [LCD.Cell] {
         var cells = [LCD.Cell](repeating: LCD.Cell(), count: LCD.cellCount)
-        let (negative, digitText) = digitString(value, base)
+        var (negative, digitText) = digitString(value, base)
+        let significantDigits = digitText.count
+        if digitText.count < minimumDigits {
+            digitText = String(repeating: "0", count: minimumDigits - digitText.count) + digitText
+        }
         // Hex digits b and d are shown lowercase on a seven-segment display.
         let digits = Array(digitText.replacingOccurrences(of: "B", with: "b").replacingOccurrences(of: "D", with: "d"))
         let end = max(0, digits.count - offset)
@@ -1038,8 +1062,9 @@ struct Calculator: Codable, Equatable {
             cells[position].char = ch
             position -= 1
         }
-        if negative, start == 0 { cells[position].char = "-" }
-        cells[9].dot = start > 0
+        if negative { cells[position].char = "-" }
+        // The period marks real digits out of view, not the zeros that pad a number being keyed in.
+        cells[9].dot = significantDigits - offset > 8
         cells[10] = LCD.Cell(char: base.indicator, dot: offset > 0 && !digits.isEmpty)
         return cells
     }
@@ -1071,7 +1096,8 @@ struct Calculator: Codable, Equatable {
                 ? floatEntry.cells
                 : (DecimalFloat(word: x) ?? .zero).cells(decimals: floatDecimals, scientific: scientific)
         } else {
-            display.cells = numberCells(x, base, offset: windowOffset)
+            display.cells = numberCells(
+                x, base, offset: windowOffset, minimumDigits: entering ? entryDigitCount : 0)
         }
         return display
     }
