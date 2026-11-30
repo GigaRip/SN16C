@@ -106,15 +106,11 @@ struct BackView: View {
             startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
         context.stroke(body, with: .color(Color(white: 0.27)), lineWidth: 1)
 
-        // The rim along the top, and the lip along the front edge.
-        context.stroke(
-            lines([CGPoint(x: 6, y: 44), CGPoint(x: size.width - 6, y: 44)]), with: .color(Color(white: 0.06)), lineWidth: 1.5)
-        context.stroke(
-            lines([CGPoint(x: 6, y: 45.5), CGPoint(x: size.width - 6, y: 45.5)]), with: .color(Color(white: 0.19)), lineWidth: 0.7)
+        // The lip along the front edge.
         context.stroke(
             lines([CGPoint(x: 10, y: 544), CGPoint(x: size.width - 10, y: 544)]), with: .color(Color(white: 0.05)), lineWidth: 1.5)
 
-        // Battery door: it runs up to the top edge, with grip ridges on its lower half.
+        // Battery door: it runs up to the top edge, with three grip ridges near the top.
         var door = Path()
         door.addLines([
             CGPoint(x: 89, y: 0), CGPoint(x: 89, y: 16), CGPoint(x: 94, y: 16), CGPoint(x: 94, y: 106),
@@ -122,13 +118,30 @@ struct BackView: View {
         ])
         context.fill(door, with: .color(Color(white: 0.145)))
         context.stroke(door, with: .color(Color(white: 0.04)), lineWidth: 1.5)
-        for index in 0..<8 {
-            let y = 62 + CGFloat(index) * 5.5
+        for index in 0..<3 {
+            let y = 41 + CGFloat(index) * 7
             context.stroke(
-                lines([CGPoint(x: 98, y: y), CGPoint(x: 202, y: y)]), with: .color(Color(white: 0.07)), lineWidth: 2)
+                lines([CGPoint(x: 99, y: y), CGPoint(x: 201, y: y)]), with: .color(Color(white: 0.06)), lineWidth: 2.5)
             context.stroke(
-                lines([CGPoint(x: 98, y: y + 1.6), CGPoint(x: 202, y: y + 1.6)]), with: .color(Color(white: 0.2)), lineWidth: 0.6)
+                lines([CGPoint(x: 99, y: y + 2), CGPoint(x: 201, y: y + 2)]), with: .color(Color(white: 0.22)), lineWidth: 0.7)
         }
+
+        // Along the top the case slopes away to a thinner edge. The slope catches the
+        // light, and ends in a crease that runs the full width, door included, just
+        // above the grips.
+        let crease: CGFloat = 33
+        var slope = context
+        slope.clip(to: body)
+        slope.fill(
+            Path(CGRect(x: 0, y: 0, width: size.width, height: crease)),
+            with: .linearGradient(
+                Gradient(colors: [Color.white.opacity(0.075), Color.white.opacity(0.03)]),
+                startPoint: .zero, endPoint: CGPoint(x: 0, y: crease)))
+        context.stroke(
+            lines([CGPoint(x: 1, y: crease), CGPoint(x: size.width - 1, y: crease)]), with: .color(Color(white: 0.05)), lineWidth: 1.5)
+        context.stroke(
+            lines([CGPoint(x: 1, y: crease + 1.5), CGPoint(x: size.width - 1, y: crease + 1.5)]),
+            with: .color(Color(white: 0.2)), lineWidth: 0.7)
 
         // Rubber feet, one in each corner.
         for foot in [
