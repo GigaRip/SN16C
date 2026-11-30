@@ -393,10 +393,10 @@ wrangler r2 object put "$BUCKET/SN16C-$VERSION.dmg" --file "$DMG" \
 # Stable alias for the website download button. Unlike the versioned files, this one
 # changes with every release, and Cloudflare caches a .dmg for hours unless told
 # otherwise: after 0.1.1 the alias went on serving 0.1.0. The short max-age keeps it
-# from being held anywhere for longer than a minute.
+# from being held anywhere for longer than half a minute.
 wrangler r2 object put "$BUCKET/SN16C.dmg" --file "$DMG" \
 	--content-type "application/x-apple-diskimage" \
-	--cache-control "public, max-age=60" --remote
+	--cache-control "public, max-age=30" --remote
 
 # --- 7b. Check the versioned download before the feed points anyone at it -------
 # Cloudflare caches what this address answers, a "not found" included: a request made
@@ -505,7 +505,7 @@ echo "==> Uploading appcast"
 # DMGs — keep its CDN cache TTL short so clients see new versions promptly.
 wrangler r2 object put "$BUCKET/appcast.xml" --file "$APPCAST" \
 	--content-type "application/xml" \
-	--cache-control "public, max-age=60" --remote
+	--cache-control "public, max-age=30" --remote
 
 # --- 11. Tag the released commit ----------------------------------------------
 # The tree was clean before the build (guard above), so HEAD is exactly what
