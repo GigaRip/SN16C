@@ -4,7 +4,7 @@ A macOS emulator of the Hewlett-Packard HP-16C Computer Scientist calculator, wr
 
 ![The SN-16C showing BEEFCAFE in hexadecimal](Screenshots/front.png)
 
-SN-16C is a reimplementation built from the HP-16C Owner's Handbook. It does not run HP's ROM. It is not a product of, or affiliated with, Hewlett-Packard.
+SN-16C is an independent reimplementation, written from scratch from the HP-16C Owner's Handbook and checked against the behaviour of the original. It contains no HP ROM, firmware or other HP code, and it is not a product of, or affiliated with, Hewlett-Packard.
 
 ## What it does
 
