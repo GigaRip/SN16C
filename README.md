@@ -2,6 +2,8 @@
 
 A macOS emulator of the Hewlett-Packard HP-16C Computer Scientist calculator, written in SwiftUI.
 
+![The SN-16C showing BEEFCAFE in hexadecimal](Screenshots/front.png)
+
 SN-16C is a reimplementation built from the HP-16C Owner's Handbook. It does not run HP's ROM. It is not a product of, or affiliated with, Hewlett-Packard.
 
 ## What it does
@@ -45,6 +47,8 @@ The window has no title bar:
 - **Quit** with Cmd-Q or Cmd-W.
 - **Turn it over** by clicking the `sn` badge to see the quick-reference label on the back. Click the back to turn it face up.
 
+![The back of the SN-16C, with its quick-reference label](Screenshots/back.png)
+
 ### Keyboard
 
 | Mac key | Calculator key |
@@ -80,6 +84,8 @@ The `f` and `g` prefix keys are mouse-only, because the F key types the hexadeci
 | `SN16C/KeySound.swift` | The synthesised key click |
 | `SN16CTests/` | Engine tests, including worked examples from the handbook |
 | `Tools/make-icon.swift` | Regenerates the app icon |
+| `Tools/make-screenshots.swift` | Regenerates the screenshots in this README |
+| `Screenshots/` | The images used in this README |
 | `Manual & Pictures/` | The owner's handbook and reference photographs |
 
 ## Acknowledgements

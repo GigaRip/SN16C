@@ -37,6 +37,11 @@ final class CalculatorModel {
         }
     }
 
+    /// A model showing a given state, without loading the saved one. Used for rendering screenshots.
+    init(calculator: Calculator) {
+        self.calculator = calculator
+    }
+
     func press(_ key: Key) {
         if !calculator.press(key) { NSSound.beep() }
         save()
