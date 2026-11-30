@@ -1,0 +1,91 @@
+# SN-16C
+
+A macOS emulator of the Hewlett-Packard HP-16C Computer Scientist calculator, written in SwiftUI.
+
+SN-16C is a reimplementation built from the HP-16C Owner's Handbook. It does not run HP's ROM. It is not a product of, or affiliated with, Hewlett-Packard.
+
+## What it does
+
+- **Integer mode.** RPN stack with LSTx; hexadecimal, decimal, octal and binary; word sizes from 1 to 64 bits; 1's complement, 2's complement and unsigned arithmetic; carry and out-of-range flags.
+- **Bit operations.** Shifts and rotates (including through carry and by a count), left-justify, masks, set/clear/test bit, bit count, AND, OR, XOR, NOT, and the double-word multiply, divide and remainder.
+- **Floating-point decimal mode.** True decimal arithmetic with a ten-digit mantissa and two-digit exponent, as on the real machine, rather than binary floating point. Fixed and scientific display, EEX entry, √x and 1/x.
+- **Programming.** Up to 203 lines of keystroke programs with labels, GTO and GSB (direct and through the index register), subroutines four deep, the eight conditional tests, flag and bit tests, DSZ and ISZ loops, and PSE. Programs can be edited, single-stepped and back-stepped.
+- **Display.** A seven-segment LCD drawn from the dimensions on the display's engineering drawing, with windows and scrolling for long numbers, annunciators, and the `running` flash.
+- **Continuous memory.** The calculator's state is saved between launches.
+
+## Requirements
+
+- macOS 15 or later
+- Xcode 16 or later to build
+
+## Building
+
+Open `SN16C.xcodeproj` in Xcode and run the `SN16C` scheme.
+
+From the command line:
+
+```bash
+xcodebuild -project SN16C.xcodeproj -scheme SN16C -derivedDataPath build build
+```
+
+```bash
+xcodebuild -project SN16C.xcodeproj -scheme SN16C -derivedDataPath build test
+```
+
+The built app is `build/Build/Products/Debug/SN-16C.app`.
+
+## Using it
+
+Click the keys as you would press them. The gold `f` and blue `g` keys select the gold legend above a key and the blue legend on its front face.
+
+The window has no title bar:
+
+- **Move it** by dragging the case.
+- **Right-click** the case for About, Hide, the Key Click toggle and Quit.
+- **Quit** with Cmd-Q or Cmd-W.
+- **Turn it over** by clicking the `sn` badge to see the quick-reference label on the back. Click the back to turn it face up.
+
+### Keyboard
+
+| Mac key | Calculator key |
+|---|---|
+| `0`–`9`, `A`–`F` | digit keys |
+| Return | ENTER |
+| Delete | BSP |
+| `+` `-` `*` `/` | + − × ÷ |
+| `.` | decimal point |
+
+The `f` and `g` prefix keys are mouse-only, because the F key types the hexadecimal digit.
+
+## Differences from the real machine
+
+- **Speed.** Programs run far faster than on the original.
+- **Storage registers.** There are 32 directly addressable registers. The real machine can reach more through the index register, depending on word size and program length. MEM reports the real machine's figures, and a register whose memory has been taken by program lines gives Error 3.
+- **Held keys.** SHOW, STATUS, MEM and the mantissa display stay up for a moment instead of for as long as the key is held. SST in Run mode executes the line without first showing it.
+- **ON.** The ON key blanks the display. The ON-key combinations (memory reset, digit-separator swap, self-tests) are not implemented.
+- **Floating-point mode.** The list of operations that are inactive in this mode was partly illegible in the scanned handbook, so a few choices (SHOW, WSIZE, WINDOW and scrolling being inactive) were made by judgement.
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `SN16C/Calculator.swift` | The calculator engine: stack, integer arithmetic, bit operations, mode handling, display contents |
+| `SN16C/Calculator+Program.swift` | Program memory, editing and execution |
+| `SN16C/DecimalFloat.swift` | Ten-digit decimal floating point and its 56-bit register format |
+| `SN16C/CalculatorModel.swift` | Saved state, the program run loop and timed displays |
+| `SN16C/CalculatorView.swift` | The case, bezel, keyboard panel, badge and the flip to the back |
+| `SN16C/KeyView.swift`, `KeyLayout.swift` | Key caps and their legends |
+| `SN16C/LCDView.swift` | The seven-segment display |
+| `SN16C/BackView.swift` | The label on the back |
+| `SN16C/KeySound.swift` | The synthesised key click |
+| `SN16CTests/` | Engine tests, including worked examples from the handbook |
+| `Tools/make-icon.swift` | Regenerates the app icon |
+| `Manual & Pictures/` | The owner's handbook and reference photographs |
+
+## Acknowledgements
+
+- The *HP-16C Computer Scientist Owner's Handbook*, the source for the calculator's behaviour.
+- The Kinpo BF12A LCD engineering drawing, the source for the display's segment geometry.
+- [Nonpareil Voyager Series](https://github.com/telemarksoftware/nonpareil-voyager-series) by Mark H. Shin, studied as a visual reference for how a Voyager calculator can be rendered on screen. No code or artwork from that project is used here; everything in SN-16C is drawn in code.
+
+Built with admiration and care by softwarenerd using AI.
