@@ -50,7 +50,7 @@ Keys can be held down, and holding matters as it does on the real machine:
 The window has no title bar:
 
 - **Move it** by dragging the case.
-- **Right-click** the case for About, Hide, the Key Click toggle and Quit.
+- **Right-click** the case for About, Hide, Key Click and Quit. Key Click gives each key press a click; it is off until you turn it on.
 - **Quit** with Cmd-Q or Cmd-W.
 - **Turn it over** by clicking the `sn` badge to see the quick-reference label on the back. Click the back to turn it face up.
 

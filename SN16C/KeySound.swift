@@ -24,7 +24,9 @@ final class KeySound {
     private let queue = DispatchQueue(label: "com.gigarip.sn16c.keysound", qos: .userInteractive)
 
     private init() {
-        UserDefaults.standard.register(defaults: [Self.defaultsKey: true])
+        // The click is off unless it is turned on: on an audio output that is slow to wake,
+        // it arrives late, and a late click is a worse welcome than none.
+        UserDefaults.standard.register(defaults: [Self.defaultsKey: false])
         let data = Self.clickWAV()
         // A few players in rotation, so fast typing doesn't cut a click short.
         players = (0..<4).compactMap { _ in
