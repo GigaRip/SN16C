@@ -51,6 +51,8 @@ enum Palette {
 struct CalculatorView: View {
     let model: CalculatorModel
     @FocusState private var focused: Bool
+    /// The same stored setting `KeySound` reads. Held as view state so the menu follows it.
+    @AppStorage(KeySound.defaultsKey) private var keyClick = false
     /// True while the calculator is turned over to show its back.
     @State private var showingBack = false
 
@@ -73,9 +75,7 @@ struct CalculatorView: View {
             }
             Button("Hide SN-16C") { NSApp.hide(nil) }
             Divider()
-            Toggle(
-                "Key Click",
-                isOn: Binding(get: { KeySound.shared.isEnabled }, set: { KeySound.shared.isEnabled = $0 }))
+            Toggle("Key Click", isOn: $keyClick)
             Divider()
             Button("Quit SN-16C") { NSApp.terminate(nil) }
         }

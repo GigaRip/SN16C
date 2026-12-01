@@ -13,7 +13,7 @@ import AVFoundation
 /// recording: a short burst of noise for the snap, over a quick low thud.
 final class KeySound {
     static let shared = KeySound()
-    private static let defaultsKey = "keyClick"
+    static let defaultsKey = "keyClick"
 
     private var players: [AVAudioPlayer] = []
     private var next = 0
