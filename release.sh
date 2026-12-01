@@ -11,6 +11,7 @@
 #   xcrun notarytool store-credentials "mokarig-notary" \
 #       --apple-id <apple-id> --team-id G3RSHR4W5U --password <app-specific-pw>
 #   npm install -g wrangler && wrangler login        # for R2 upload
+#   brew install gh && gh auth login                 # publishes the GitHub release
 #   SN16C's own Sparkle EdDSA key, in the login keychain under the account
 #   "sn16c" so it stays apart from MokaRig's. Info.plist's SUPublicEDKey is its
 #   public half. Back it up; installed copies accept only updates it signed:
@@ -521,10 +522,34 @@ else
 	echo "    warning: could not create tag v$VERSION — tag manually: git tag v$VERSION && git push origin v$VERSION"
 fi
 
+# --- 12. Publish the GitHub release --------------------------------------------
+# The repository page is where many visitors look for a download, so give the tag a
+# GitHub release with the notes and the DMG. Best-effort, like the tag: the release
+# is already live at $PUBLIC_BASE.
+echo "==> Publishing the GitHub release"
+GITHUB_RELEASE_URL=""
+if ! command -v gh >/dev/null; then
+	echo "    warning: gh not found — run 'brew install gh && gh auth login', then publish by hand"
+elif ! git ls-remote --exit-code --tags origin "v$VERSION" >/dev/null 2>&1; then
+	echo "    warning: tag v$VERSION is not on origin — push it, then publish the release by hand"
+elif gh release view "v$VERSION" >/dev/null 2>&1; then
+	echo "    release v$VERSION already exists — leaving it untouched"
+else
+	GITHUB_NOTES="$WORK/github-release-notes.md"
+	{
+		cat "$NOTES_MD"
+		printf '\nRequires macOS 15 or later. Open the disk image and drag SN-16C to Applications. More at https://sn16c.com\n'
+	} > "$GITHUB_NOTES"
+	GITHUB_RELEASE_URL="$(gh release create "v$VERSION" "$DMG" --title "SN-16C $VERSION" \
+		--notes-file "$GITHUB_NOTES" --verify-tag --latest)" \
+		|| echo "    warning: could not publish the GitHub release — run: gh release create v$VERSION \"$DMG\" --title \"SN-16C $VERSION\" --notes-file \"$GITHUB_NOTES\" --verify-tag --latest"
+fi
+
 echo ""
 echo "==> Done."
 echo "    $PUBLIC_BASE/SN16C-$VERSION.dmg"
 echo "    $PUBLIC_BASE/SN16C.dmg  (stable alias)"
 echo "    $PUBLIC_BASE/appcast.xml  (Sparkle feed)"
+[ -n "$GITHUB_RELEASE_URL" ] && echo "    $GITHUB_RELEASE_URL  (GitHub release)"
 echo ""
 echo "    Next: test the download in Safari on another Mac."
