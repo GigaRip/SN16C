@@ -17,6 +17,7 @@ struct WindowShadow: NSViewRepresentable {
             super.viewDidMoveToWindow()
             guard let window else { return }
             window.hasShadow = true
+            KeyableWindow.adopt(window)
             // Recompute once the content has drawn, so the shadow matches its outline.
             DispatchQueue.main.async { window.invalidateShadow() }
         }
