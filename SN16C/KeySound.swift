@@ -17,6 +17,13 @@ final class KeySound {
 
     private var players: [AVAudioPlayer] = []
     private var next = 0
+    private var silent: AVAudioPlayer?
+    private var lastStarted = Date.distantPast
+
+    /// Starting a sound blocks for about half a second when the audio output has gone idle,
+    /// which it does a few seconds after the last sound. The players are therefore only
+    /// ever touched on this queue, so a key press never waits for the sound.
+    private let queue = DispatchQueue(label: "com.gigarip.sn16c.keysound", qos: .userInteractive)
 
     private init() {
         UserDefaults.standard.register(defaults: [Self.defaultsKey: true])
@@ -28,6 +35,9 @@ final class KeySound {
             player?.prepareToPlay()
             return player
         }
+        silent = try? AVAudioPlayer(data: data)
+        silent?.volume = 0
+        silent?.prepareToPlay()
     }
 
     var isEnabled: Bool {
@@ -36,11 +46,27 @@ final class KeySound {
     }
 
     func play() {
-        guard isEnabled, !players.isEmpty else { return }
-        let player = players[next]
-        next = (next + 1) % players.count
-        player.currentTime = 0
-        player.play()
+        guard isEnabled else { return }
+        queue.async { [self] in
+            guard !players.isEmpty else { return }
+            let player = players[next]
+            next = (next + 1) % players.count
+            player.currentTime = 0
+            player.play()
+            lastStarted = Date()
+        }
+    }
+
+    /// Wakes the audio output ahead of a likely key press, so the first click after a pause
+    /// is not late. Called as the pointer moves over the calculator; it plays nothing audible.
+    func warmUp() {
+        guard isEnabled else { return }
+        queue.async { [self] in
+            guard Date().timeIntervalSince(lastStarted) > 1 else { return }
+            lastStarted = Date()
+            silent?.currentTime = 0
+            silent?.play()
+        }
     }
 
     /// A 40 ms mono 16-bit WAV file holding the click.
