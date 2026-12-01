@@ -95,6 +95,7 @@ struct CalculatorView: View {
                 return .handled
             }
             guard !showingBack, let key = Self.key(for: press) else { return .ignored }
+            if key == .dot, model.passOverPoint(released: press.phase == .up) { return .handled }
             if press.phase == .down {
                 KeySound.shared.play()
                 model.keyDown(key)

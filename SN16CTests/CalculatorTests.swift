@@ -837,4 +837,53 @@ struct CalculatorTests {
         calc.keyUp()
         #expect(calc.lcd.text == "1 h")
     }
+
+    @Test func onWithPointSwapsThePointAndTheComma() throws {
+        var calc = Calculator()
+        press(.shiftF, .rcl, .d2, on: &calc)  // FLOAT 2
+        type("1234", into: &calc)
+        press(.dot, .d5, .enter, on: &calc)
+        #expect(calc.lcd.text == "1,234.50")
+
+        // ON while the calculator is on switches it off, and the point does nothing.
+        calc.keyDown(.on)
+        calc.keyDown(.dot)
+        calc.keyUp()
+        calc.keyUp()
+        #expect(calc.lcd.text == "")
+
+        // Switched on with ON held and the point pressed, it shows the marks exchanged.
+        calc.keyDown(.on)
+        calc.keyDown(.dot)
+        calc.keyUp()
+        calc.keyUp()
+        #expect(calc.lcd.text == "1.234,50")
+
+        // Program lines follow, and the point beside the base letter does not.
+        press(.shiftG, .rs, .sto, .dot, .d1, on: &calc)
+        #expect(calc.lcd.text == "001-  44 ,1")
+        press(.shiftG, .gto, .d1, on: &calc)
+        #expect(calc.lcd.text == "002-43.22. 1")
+        press(.shiftG, .rs, .bin, on: &calc)
+        type("101010101", into: &calc)
+        #expect(calc.lcd.text == "01010101 .b")
+
+        // The setting survives being saved, and a state saved without it still loads.
+        var saved = try JSONDecoder().decode(Calculator.self, from: JSONEncoder().encode(calc))
+        #expect(saved.marksSwapped == true)
+        var fields = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(Calculator())) as? [String: Any])
+        fields["marksSwapped"] = nil
+        fields["wakingWithOn"] = nil
+        _ = try JSONDecoder().decode(Calculator.self, from: JSONSerialization.data(withJSONObject: fields))
+
+        // The same again puts them back.
+        saved.press(.on)
+        saved.keyDown(.on)
+        saved.keyDown(.dot)
+        saved.keyUp()
+        saved.keyUp()
+        press(.shiftF, .rcl, .d2, on: &saved)
+        #expect(saved.marksSwapped == nil)
+    }
 }

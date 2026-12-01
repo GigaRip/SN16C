@@ -68,6 +68,8 @@ The window has no title bar:
 
 The keyboard is for entering numbers. Every other key is clicked, including the `f` and `g` prefix keys: the F key types the hexadecimal digit. A key held down on the keyboard behaves as it does when held with the mouse.
 
+To show numbers as `1.234,50` rather than `1,234.50`, switch the calculator off, then hold ON down with the mouse, press `.` on the keyboard and keep it down, let go of ON, and let go of `.`. The same again switches back. This is the real machine's ON `.`, and like the real one it remembers the setting.
+
 ## Checked against the real firmware
 
 SN-16C's behaviour is compared with HP's original microcode, run on a processor
@@ -94,8 +96,8 @@ the firmware.
 - **Leaving Floating Point mode.** The 32-bit mantissa this produces is correctly
   rounded. The real machine's is occasionally one off in the last bit, in roughly one
   conversion in a thousand, when the exact value falls very close to a rounding boundary.
-- **ON.** The ON key blanks the display. The ON-key combinations (memory reset,
-  digit-separator swap, self-tests) are not implemented.
+- **ON.** The ON key blanks the display. Of the ON-key combinations only ON `.` is
+  implemented; the others (memory reset, self-tests) are not.
 - **Memory given back by a program.** When program lines are deleted, the registers that
   reappear are empty. On the real machine they hold whatever the program left there.
 

@@ -54,12 +54,38 @@ final class CalculatorModel {
         self.calculator = calculator
     }
 
+    /// True from when ON `.` has used the Mac keyboard's point until that key press has
+    /// been seen, so that the same press doesn't also key in a decimal point.
+    private(set) var pointTakenByOn = false
+
+    /// The point's own press, arriving after ON `.` has used it. Returns true if this was it.
+    func passOverPoint(released: Bool) -> Bool {
+        guard pointTakenByOn else { return false }
+        if released { pointTakenByOn = false }
+        return true
+    }
+
+    /// ON `.`: the calculator has just been switched on by an ON press that is still
+    /// down, and the point is down on the Mac keyboard. The keyboard is asked directly
+    /// because key presses don't arrive while the mouse button is held on a key.
+    private func takePointForOn() {
+        guard calculator.wakingWithOn == true else { return }
+        let pointIsDown = [47, 65].contains {  // the main keyboard's point, and the keypad's
+            CGEventSource.keyState(.combinedSessionState, key: CGKeyCode($0))
+        }
+        guard pointIsDown else { return }
+        calculator.keyDown(.dot)
+        pointTakenByOn = true
+    }
+
     /// A key goes down, under the pointer or on the Mac keyboard.
     func keyDown(_ key: Key) {
         releaseTask?.cancel()
         repeatTask?.cancel()
+        if key != .dot { pointTakenByOn = false }
         let wasBackStep = calculator.prefix == .g
         if !calculator.keyDown(key) { NSSound.beep() }
+        if key == .on { takePointForOn() }
         save()
         runProgramIfNeeded()  // stops the loop if this key halted a running program
 
@@ -80,6 +106,7 @@ final class CalculatorModel {
     func keyUp() {
         releaseTask?.cancel()
         repeatTask?.cancel()
+        takePointForOn()
         calculator.keyUp()
         save()
         runProgramIfNeeded()

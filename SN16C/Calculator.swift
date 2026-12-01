@@ -215,6 +215,13 @@ struct Calculator: Codable, Equatable {
     var transient: Transient?
     var heldAction: HeldAction?
     var isOn = true
+    /// Set by ON `.`: the decimal point shows as a comma and the digit separators as
+    /// points. Optional, as `wakingWithOn` is, so that states saved before it existed
+    /// still load.
+    var marksSwapped: Bool?
+    /// Set while the ON press that switched the calculator on is still down: true until
+    /// another key has been pressed with it, false after.
+    var wakingWithOn: Bool?
 
     // MARK: - Word helpers
 
@@ -278,6 +285,7 @@ struct Calculator: Codable, Equatable {
     /// The key is released: held displays go away, and SST, R/S and GSB, which show
     /// their program line while held, now act.
     mutating func keyUp() {
+        wakingWithOn = nil
         transient = nil
         switch heldAction {
         case .step: step()
@@ -299,9 +307,20 @@ struct Calculator: Codable, Equatable {
             prefix = .none
             pending = .none
             error = nil
+            entering = false  // a number being keyed in is finished by switching off
+            programMode = false  // and it wakes in Run mode
+            entryKeys = []
+            wakingWithOn = isOn
             return true
         }
         guard isOn else { return true }
+        if wakingWithOn != nil {
+            // ON `.`: with ON still down from switching on, `.` swaps the point and the
+            // comma. Once, however many keys follow before ON is let go.
+            if wakingWithOn == true, key == .dot { marksSwapped = marksSwapped == true ? nil : true }
+            wakingWithOn = false
+            return true
+        }
         if error != nil {
             error = nil
             prefix = .none
@@ -1257,9 +1276,17 @@ struct Calculator: Codable, Equatable {
         return cells
     }
 
+    /// Floating-point numbers and program lines with the point and the comma exchanged,
+    /// after ON `.`. The points beside the base letter in Integer mode stay as they are.
+    private func marked(_ cells: [LCD.Cell]) -> [LCD.Cell] {
+        guard marksSwapped == true else { return cells }
+        return cells.map { LCD.Cell(char: $0.char, dot: $0.comma, comma: $0.dot) }
+    }
+
     var lcd: LCD {
         var display = LCD()
-        guard isOn else { return display }
+        // Switched on, the display stays blank until ON is let go.
+        guard isOn, wakingWithOn == nil else { return display }
         // A program line shown in Run mode, as BST does, lights PRGM while it is up.
         var shownLine: Int?
         if case .line(let line) = transient { shownLine = line }
@@ -1280,13 +1307,14 @@ struct Calculator: Codable, Equatable {
         if let text {
             for (i, ch) in text.prefix(LCD.cellCount - 1).enumerated() { display.cells[i + 1].char = ch }
         } else if programMode || shownLine != nil {
-            display.cells = lineCells(shownLine ?? pc)
+            display.cells = marked(lineCells(shownLine ?? pc))
         } else if case .show(let shownBase) = transient {
             display.cells = numberCells(x, shownBase, offset: windowOffset)
         } else if floatMode {
-            display.cells = entering
-                ? floatEntry.cells
-                : (DecimalFloat(word: x) ?? .zero).cells(decimals: floatDecimals, scientific: scientific)
+            display.cells = marked(
+                entering
+                    ? floatEntry.cells
+                    : (DecimalFloat(word: x) ?? .zero).cells(decimals: floatDecimals, scientific: scientific))
         } else {
             display.cells = numberCells(
                 x, base, offset: windowOffset, minimumDigits: entering ? entryDigitCount : 0)
