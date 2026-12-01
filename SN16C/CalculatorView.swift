@@ -104,9 +104,6 @@ struct CalculatorView: View {
             return .handled
         }
         .onAppear { focused = true }
-        .onContinuousHover { phase in
-            if case .active = phase { KeySound.shared.warmUp() }
-        }
     }
 
     /// Turns the calculator over, or face up again.
