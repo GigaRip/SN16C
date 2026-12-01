@@ -66,7 +66,7 @@ The window has no title bar:
 | `+` `-` `*` `/` | + − × ÷ |
 | `.` | decimal point |
 
-The `f` and `g` prefix keys are mouse-only, because the F key types the hexadecimal digit.
+The keyboard is for entering numbers. Every other key is clicked, including the `f` and `g` prefix keys: the F key types the hexadecimal digit. A key held down on the keyboard behaves as it does when held with the mouse.
 
 ## Checked against the real firmware
 
@@ -112,6 +112,7 @@ the firmware.
 | `SN16C/LCDView.swift` | The seven-segment display |
 | `SN16C/BackView.swift` | The label on the back |
 | `SN16C/KeySound.swift` | The synthesised key click |
+| `SN16C/WindowShadow.swift`, `KeyableWindow.swift` | The borderless window's shadow, and letting it take key presses |
 | `SN16CTests/` | Engine tests, including worked examples from the handbook |
 | `SN16C/CheckForUpdatesView.swift` | The Check for Updates menu item, backed by Sparkle |
 | `release.sh` | Builds, signs, notarizes and publishes a release |
