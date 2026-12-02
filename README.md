@@ -96,6 +96,7 @@ the firmware.
 - **Leaving Floating Point mode.** The 32-bit mantissa this produces is correctly
   rounded. The real machine's is occasionally one off in the last bit, in roughly one
   conversion in a thousand, when the exact value falls very close to a rounding boundary.
+  This is deliberate: SN-16C gives the correct result and will keep doing so.
 - **ON.** The ON key blanks the display. Of the ON-key combinations only ON `.` is
   implemented; the others (memory reset, self-tests) are not.
 - **Memory given back by a program.** When program lines are deleted, the registers that
