@@ -20,7 +20,7 @@ import Testing
 struct FirmwareTests {
     static let fixtures = [
         "integer", "float", "conversion", "conversion-rounding",
-        "program-entry", "program-run", "registers-and-display", "stack-lift",
+        "program-entry", "program-run", "registers-and-display", "stack-lift", "abandoned-functions",
     ]
 
     @Test(arguments: fixtures) func matchesTheRecordedFirmware(_ name: String) throws {

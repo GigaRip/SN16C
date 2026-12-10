@@ -58,7 +58,6 @@ extension Calculator {
                 guard let argument else { return .incomplete }
                 if allowDot, argument == .dot { return .instruction }
                 guard let digit = argument.digit else { return .invalid }
-                if limit < 10, digit > 9 { return .invalid }
                 return digit <= limit ? .instruction : .error(1)
             }
 
@@ -127,7 +126,9 @@ extension Calculator {
             return true
         case .invalid:
             entryKeys = []
-            return false
+            // A key that cannot continue the function abandons it and is taken afresh.
+            let shifted = keys[0] == .shiftF || keys[0] == .shiftG
+            return keys.count > (shifted ? 2 : 1) ? programPress(key) : false
         case .error(let code):
             entryKeys = []
             error = code

@@ -351,18 +351,17 @@ struct Calculator: Codable, Equatable {
 
         do {
             if shift == .none, pend != .none, try resolve(pend, key) {
-                // Digit entry ends when the function is complete, not part-way through its
-                // keys, and not at all for a function that is inactive in this mode.
-                if pending == .none, pend != .ignoredDigit { entering = false }
+                // Digit entry ends when the function is complete, not part-way through its keys.
+                if pending == .none { entering = false }
                 return true
             }
             switch shift {
             case .none: return try plain(key)
             case .f:
                 // Every function ends digit entry, even ones that leave the stack alone such
-                // as SHOW, STATUS and SF. The exceptions are CLEAR PREFIX and, in Floating
-                // Point mode, EEX, which is part of keying in a number.
-                let continuesEntry = key == .bsp || (key == .chs && floatMode)
+                // as SHOW, STATUS and SF. The exceptions are CLEAR PREFIX in Integer mode
+                // and EEX in Floating Point mode, which is part of keying in a number.
+                let continuesEntry = floatMode ? key == .chs : key == .bsp
                 let handled = try fShifted(key)
                 if handled, !continuesEntry, pending == .none { entering = false }
                 return handled
@@ -433,12 +432,12 @@ struct Calculator: Codable, Equatable {
             setFloat(decimals: d, scientific: false)
             return true
         case .window:
-            guard let d = key.digit, d < 10 else { return false }
+            guard let d = key.digit else { return false }
             guard d <= 7 else { throw CalcError(code: 1, keepsWindow: true) }
             windowOffset = 8 * d
             return true
         case .setFlag, .clearFlag, .testFlag:
-            guard let d = key.digit, d < 10 else { return false }
+            guard let d = key.digit else { return false }
             guard d <= 5 else { throw CalcError(code: 1, keepsWindow: true) }
             if pend == .setFlag { flags[d] = true }
             if pend == .clearFlag { flags[d] = false }
@@ -478,7 +477,10 @@ struct Calculator: Codable, Equatable {
             liftEnabled = true
             return true
         case .ignoredDigit:
-            return (key.digit ?? 10) < 10
+            // WINDOW does nothing in Floating Point mode, but still checks its digit.
+            guard let d = key.digit else { return false }
+            guard d <= 7 else { throw CalcError(code: 1, keepsWindow: true) }
+            return true
         }
     }
 
@@ -659,6 +661,7 @@ struct Calculator: Codable, Equatable {
             guard floatMode else { return false }
             let one = DecimalFloat(mantissa: 1_000_000_000)
             guard let result = DecimalFloat.divide(one, try floatValue(x)) else { throw CalcError(code: 0) }
+            flags[5] = result.overflow
             unary(result.value.word)
         case .d8:
             let (neg, mag) = signMagnitude(x)
@@ -956,6 +959,9 @@ struct Calculator: Codable, Equatable {
         let (mantissa, exponent) = value.binaryParts
         floatMode = false
         let signed = complement != .unsigned
+        // The mantissa and exponent take X and a new level: what was in Y and Z moves up.
+        t = z
+        z = y
         y = encode(negative: signed && value.negative, magnitude: mantissa)
         x = encode(negative: signed && exponent < 0, magnitude: UInt64(abs(exponent)))
     }
