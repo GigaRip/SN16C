@@ -237,14 +237,18 @@ extension Calculator {
             returnFromSubroutine()
         case (.shiftG, .gto):  // LBL
             finish()
-        case (.shiftG, .swap):  // PSE
-            finish()
+        case (.shiftG, .swap):  // PSE ends digit entry but leaves stack lift as it was
+            entering = false
+            windowOffset = 0
             pausing = true
         case (.shiftG, .hex):  // DSZ
+            finishKeepingWindow()
             if try countIndex(by: -1) { pc += 1 }
         case (.shiftG, .dec):  // ISZ
+            finishKeepingWindow()
             if try countIndex(by: 1) { pc += 1 }
         case (.shiftG, .d6):  // F?
+            finishKeepingWindow()
             if let flag = keys.last?.digit, !flags[flag] { pc += 1 }
         case (.shiftF, .d6):  // B?
             let bit = try bitNumber()

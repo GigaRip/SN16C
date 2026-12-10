@@ -442,6 +442,7 @@ struct Calculator: Codable, Equatable {
             guard d <= 5 else { throw CalcError(code: 1, keepsWindow: true) }
             if pend == .setFlag { flags[d] = true }
             if pend == .clearFlag { flags[d] = false }
+            liftEnabled = true  // like any function that is not CLx or ENTER
             return true
         case .gsb, .gto:
             if pend == .gto, key == .dot {
@@ -472,7 +473,10 @@ struct Calculator: Codable, Equatable {
             pc = line
             return true
         case .label:
-            return key.digit != nil  // LBL does nothing from the keyboard
+            // LBL does nothing from the keyboard, except to enable stack lift.
+            guard key.digit != nil else { return false }
+            liftEnabled = true
+            return true
         case .ignoredDigit:
             return (key.digit ?? 10) < 10
         }
@@ -597,6 +601,7 @@ struct Calculator: Codable, Equatable {
         case .rollDown:  // CLEAR PRGM — in Run mode this only returns to the top of memory
             pc = 0
             returnStack = []
+            liftEnabled = true
         case .swap:  // CLEAR REG clears the Index register along with the storage registers
             memory = [UInt8](repeating: 0, count: Calculator.memoryDigits)
             indexBits = 0
@@ -700,13 +705,19 @@ struct Calculator: Codable, Equatable {
         case .rcl:  // > scrolls on even past the last digit, leaving the display empty
             windowOffset = min(windowOffset + 1, 255)
         case .d1, .d2, .d3, .subtract, .d0, .dot, .chs, .add:
-            break  // conditional tests have no effect outside a program
+            // Conditional tests have no effect outside a program, except to enable stack lift.
+            liftEnabled = true
         case .gsb:  // RTN
             pc = 0
             returnStack = []
+            liftEnabled = true
         case .gto: pending = .label  // LBL
-        case .hex: _ = try countIndex(by: -1)  // DSZ
-        case .dec: _ = try countIndex(by: 1)  // ISZ
+        case .hex:  // DSZ
+            _ = try countIndex(by: -1)
+            liftEnabled = true
+        case .dec:  // ISZ
+            _ = try countIndex(by: 1)
+            liftEnabled = true
         case .rs:  // P/R
             programMode = true
             entryKeys = []
@@ -797,9 +808,15 @@ struct Calculator: Codable, Equatable {
     }
 
     mutating func setBase(_ newBase: Base) {
-        if floatMode { leaveFloatMode() }
+        if floatMode {
+            leaveFloatMode()
+            liftEnabled = true
+        }
         base = newBase
-        finish()
+        // A base key ends digit entry but leaves stack lift as it was: after CLx or
+        // ENTER the next number still replaces X.
+        entering = false
+        windowOffset = 0
     }
 
     func indirectIndex() throws -> Int {
@@ -909,7 +926,9 @@ struct Calculator: Codable, Equatable {
 
     /// f FLOAT n: sets the display format and, from Integer mode, converts y × 2^x into X.
     mutating func setFloat(decimals: Int, scientific: Bool) {
-        if !floatMode {
+        // Changing the format in Floating Point mode leaves stack lift as it was.
+        let converting = !floatMode
+        if converting {
             let (yNegative, yMagnitude) = signMagnitude(y)
             let (xNegative, xMagnitude) = signMagnitude(x)
             let power = Int(min(xMagnitude, 1000))
@@ -926,7 +945,9 @@ struct Calculator: Codable, Equatable {
         }
         floatDecimals = decimals
         self.scientific = scientific
-        finish()
+        entering = false
+        windowOffset = 0
+        if converting { liftEnabled = true }
     }
 
     /// Returning to Integer mode: X becomes y × 2^x with a 32-bit mantissa in Y and the exponent in X.
