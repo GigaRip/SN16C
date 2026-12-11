@@ -886,4 +886,45 @@ struct CalculatorTests {
         press(.shiftF, .rcl, .d2, on: &saved)
         #expect(saved.marksSwapped == nil)
     }
+
+    // MARK: - The table of keys the keyboard is drawn from
+
+    @Test func everyKeyHasOneButton() {
+        let drawn = KeyLayout.keys.map(\.key)
+        #expect(drawn.count == Key.allCases.count)
+        #expect(Set(drawn) == Set(Key.allCases))
+    }
+
+    @Test func noTwoButtonsShareAPosition() {
+        var taken: [Int: Key] = [:]
+        for spec in KeyLayout.keys {
+            #expect((0..<4).contains(spec.row) && (0..<10).contains(spec.col), "\(spec.key) is off the keyboard")
+            let cell = spec.row * 10 + spec.col
+            #expect(taken[cell] == nil, "\(spec.key) is on top of \(String(describing: taken[cell]))")
+            taken[cell] = spec.key
+        }
+        // ENTER is two rows tall, so the only gap is the place beneath it.
+        let enter = KeyLayout.keys.first { $0.key == .enter }
+        #expect(enter?.row == 2 && enter?.col == 5)
+        let gaps = (0..<40).filter { taken[$0] == nil }
+        #expect(gaps == [35])
+    }
+
+    @Test func buttonsAreWhereTheirKeycodesSay() {
+        // A program line names a key by its row and column, counted from 1, with the
+        // tenth column written as 0. The fixtures check those keycodes against the
+        // firmware, so this ties each button's place to the real keyboard. Digit keys
+        // are named by their digit, and are checked by their labels in the next test.
+        for spec in KeyLayout.keys where spec.key.digit == nil {
+            #expect(spec.key.keycode == "\(spec.row + 1)\((spec.col + 1) % 10)", "\(spec.key) is in the wrong place")
+        }
+    }
+
+    @Test func digitButtonsAreLabelledWithTheirDigits() {
+        let digits = KeyLayout.keys.filter { $0.key.digit != nil }
+        #expect(digits.count == 16)
+        for spec in digits {
+            #expect(spec.label == String(spec.key.digit!, radix: 16, uppercase: true), "\(spec.key) is labelled \(spec.label)")
+        }
+    }
 }
