@@ -263,12 +263,17 @@ struct CalculatorView: View {
 
     /// Mac keyboard shortcuts for the unshifted keys.
     private static func key(for press: KeyPress) -> Key? {
-        switch press.key {
+        shortcut(for: press.key, characters: press.characters)
+    }
+
+    /// The calculator key for a key of the Mac's keyboard and the characters it typed.
+    static func shortcut(for key: KeyEquivalent, characters: String) -> Key? {
+        switch key {
         case .return: return .enter
         case .delete: return .bsp
         default: break
         }
-        switch press.characters.lowercased() {
+        switch characters.lowercased() {
         case "0": return .d0
         case "1": return .d1
         case "2": return .d2

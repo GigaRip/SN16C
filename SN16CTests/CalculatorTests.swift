@@ -9,6 +9,7 @@
 
 import AVFoundation
 import Foundation
+import SwiftUI
 import Testing
 @testable import SN16C
 
@@ -925,6 +926,28 @@ struct CalculatorTests {
         #expect(digits.count == 16)
         for spec in digits {
             #expect(spec.label == String(spec.key.digit!, radix: 16, uppercase: true), "\(spec.key) is labelled \(spec.label)")
+        }
+    }
+
+    @Test func macKeyboardShortcutsSendTheirKeys() {
+        func shortcut(_ characters: String) -> Key? {
+            CalculatorView.shortcut(for: KeyEquivalent(Character(characters)), characters: characters)
+        }
+        // A digit or a letter from A to F, in either case, is the button with that label.
+        for spec in KeyLayout.keys where spec.key.digit != nil {
+            #expect(shortcut(spec.label) == spec.key)
+            #expect(shortcut(spec.label.lowercased()) == spec.key)
+        }
+        #expect(shortcut("+") == .add)
+        #expect(shortcut("-") == .subtract)
+        #expect(shortcut("*") == .multiply)
+        #expect(shortcut("/") == .divide)
+        #expect(shortcut(".") == .dot)
+        #expect(CalculatorView.shortcut(for: .return, characters: "\r") == .enter)
+        #expect(CalculatorView.shortcut(for: .delete, characters: "\u{7F}") == .bsp)
+        // Nothing else is a shortcut.
+        for other in ["g", "h", "x", " ", "=", ",", "%"] {
+            #expect(shortcut(other) == nil, "\(other) should not be a shortcut")
         }
     }
 }
