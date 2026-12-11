@@ -289,6 +289,9 @@ struct Calculator: Codable, Equatable {
         transient = nil
         switch heldAction {
         case .step:
+            // Stepping from the top of memory ends a number being keyed in. From a line it
+            // does not, so a number line carries the number on.
+            if pc == 0 { entering = false }
             step()
             // The end of memory acts as RTN straight after the last line, not on the next SST.
             if pc > program.count, error == nil { returnFromSubroutine() }
@@ -541,11 +544,10 @@ struct Calculator: Codable, Equatable {
         case .gsb: pending = .gsb
         case .gto: pending = .gto
         case .rs:  // shows where it will start while held, and runs on release
-            finishKeepingWindow()
+            entering = false  // stack lift stays as it was
             transient = .line(nextLine)
             heldAction = .run
         case .sst:  // shows the line while held, and executes it on release
-            finishKeepingWindow()
             transient = .line(nextLine)
             heldAction = .step
         default: return false  // "." outside Floating Point mode
@@ -1005,8 +1007,15 @@ struct Calculator: Codable, Equatable {
                 }
                 updateFloatEntry()
             } else {
-                x = try floatValue(x).negated.word
-                finish()
+                // Changing the sign of zero does nothing, not even to stack lift.
+                let value = try floatValue(x)
+                if value.isZero {
+                    entering = false
+                    windowOffset = 0
+                } else {
+                    x = value.negated.word
+                    finish()
+                }
             }
         case .bsp:
             if entering {

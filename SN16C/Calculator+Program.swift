@@ -190,6 +190,8 @@ extension Calculator {
         pausing = false
         if pc == 0 { pc = 1 }
         guard pc <= program.count else {  // the end of memory acts as RTN
+            entering = false
+            liftEnabled = true
             returnFromSubroutine()
             return
         }
@@ -267,6 +269,9 @@ extension Calculator {
             prefix = .none
             pending = .none
             for key in keys { keyboard(key) }
+            // SHOW, MEM and STATUS have no key held down to show anything for.
+            transient = nil
+            heldAction = nil
         }
     }
 
