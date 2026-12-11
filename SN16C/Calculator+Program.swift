@@ -71,7 +71,8 @@ extension Calculator {
                 case .bsp: return .action(.clearPrefix)
                 case .d0: return .action(.showMemory)
                 case .dot: return .action(.showStatus)
-                case .rs, .sst, .on: return .invalid
+                case .rs, .sst: return .instruction  // (i) and I, stored as RCL (i) and RCL I
+                case .on: return .invalid
                 default: return .instruction
                 }
             }
@@ -139,7 +140,9 @@ extension Calculator {
                 return true
             }
             // New lines go in after the one on display, which then becomes the new line.
-            program.insert(Instruction(keys: keys), at: pc)
+            // f (i) and f I on their own are the recalls, and are stored as such.
+            let recall = keys == [.shiftF, .rs] || keys == [.shiftF, .sst]
+            program.insert(Instruction(keys: recall ? [.rcl, keys[1]] : keys), at: pc)
             pc += 1
             // Program lines take over the top of memory; whatever registers were there are lost.
             for digit in (Calculator.memoryDigits - allocatedProgramBytes * 2)..<Calculator.memoryDigits {
@@ -205,7 +208,7 @@ extension Calculator {
         }
     }
 
-    private mutating func returnFromSubroutine() {
+    mutating func returnFromSubroutine() {
         if let line = returnStack.popLast() {
             pc = line
         } else {

@@ -1,0 +1,119 @@
+# What the HP-16C's own firmware shows, key by key, for misc sequences.
+# Recorded from the original microcode running on a processor simulator.
+# Each sequence starts from a freshly reset calculator and takes two lines: the
+# keys, then one tab-separated entry per key. An entry is display|annunciators,
+# with |held display|held annunciators|kind added where the display differs while
+# the key is down. The display is its eleven positions, with . and , after the
+# position they belong to. Annunciators: f, g, G (out of range), C (carry), P (PRGM).
+# A line starting with ! marks the next sequence as one SN-16C knowingly differs on.
+# Regenerate with: export.py misc <file of sequences> <file>
+hex d5 sto sst d7 enter d9 shiftF sst swap rollDown
+        0 h|	        5 h|	        5 h|	        5 h|	        7 h|	        7 h|	        9 h|	        9 h|f	        5 h|	        9 h|	        5 h|
+hex d2 sto sst d5 sto d2 d7 enter d9 shiftF rs swap rollDown
+        0 h|	        2 h|	        2 h|	        2 h|	        5 h|	        5 h|	        5 h|	        7 h|	        7 h|	        9 h|	        9 h|f	        5 h|	        9 h|	        5 h|
+hex d7 enter shiftF sst d1 swap
+        0 h|	        7 h|	        7 h|	        7 h|f	        0 h|	        1 h|	        0 h|
+hex d7 shiftF sst d1 swap
+        0 h|	        7 h|	        7 h|f	        0 h|	        1 h|	        0 h|
+hex d7 shiftG bsp shiftF sst d1 swap
+        0 h|	        7 h|	        7 h|g	        0 h|	        0 h|f	        0 h|	        1 h|	        0 h|
+shiftF rcl d2 d5 sto sst d7 enter d9 shiftF sst swap rollDown
+        0 h|f	        0 h|	 0.00       |	 5         |	 5         |	 5.00       |	 7         |	 7.00       |	 9         |	 9         |f	 5.00       |	 9.00       |	 5.00       |
+shiftF rcl d2 d2 sto sst d5 sto d2 d7 enter d9 shiftF rs swap rollDown
+        0 h|f	        0 h|	 0.00       |	 2         |	 2         |	 2.00       |	 5         |	 5         |	 5.00       |	 7         |	 7.00       |	 9         |	 9         |f	 5.00       |	 9.00       |	 5.00       |
+hex f f sto sst d7 shiftF rs d1
+        0 h|	        F h|	       FF h|	       FF h|	       FF h|	        7 h|	        7 h|f	  Error 3  |	        7 h|
+hex d5 sto sst shiftG rs shiftF rollDown shiftF sst shiftF rs d1 add shiftG rs d7 sst sst sst sst sst sst
+        0 h|	        5 h|	        5 h|	        5 h|	        5 h|g	 000-      |P	 000-      |fP	 000-      |P	 000-      |fP	 001- 45 32|P	 001- 45 32|fP	 002- 45 31|P	 003-     1|P	 004-    40|P	 004-    40|gP	        5 h|	        7 h|	        C h|| 004-    40|P|line	        5 h|| 001- 45 32|P|line	        0 h|| 002- 45 31|P|line	        1 h|| 003-     1|P|line	        1 h|| 004-    40|P|line	        5 h|| 001- 45 32|P|line
+hex d2 sto sst d5 sto d2 shiftG rs shiftF rollDown shiftF rs shiftF sst add shiftG rs d0 rs rs
+        0 h|	        2 h|	        2 h|	        2 h|	        5 h|	        5 h|	        5 h|	        5 h|g	 000-      |P	 000-      |fP	 000-      |P	 000-      |fP	 001- 45 31|P	 001- 45 31|fP	 002- 45 32|P	 003-    40|P	 003-    40|gP	        5 h|	        0 h|	        5 h|| 003-    40|P|line	        7 h|| 001- 45 31|P|line
+hex shiftG rs shiftF rollDown d1 add shiftG rs d0 enter enter enter sst sst sst sst sst
+        0 h|	        0 h|g	 000-      |P	 000-      |fP	 000-      |P	 001-     1|P	 002-    40|P	 002-    40|gP	        0 h|	        0 h|	        0 h|	        0 h|	        0 h|	        0 h|| 002-    40|P|line	        1 h|| 001-     1|P|line	        1 h|| 002-    40|P|line	        1 h|| 001-     1|P|line	        2 h|| 002-    40|P|line
+hex shiftG rs shiftF rollDown d1 add shiftG rs d0 enter enter enter sst sst shiftG sst shiftG sst sst sst
+        0 h|	        0 h|g	 000-      |P	 000-      |fP	 000-      |P	 001-     1|P	 002-    40|P	 002-    40|gP	        0 h|	        0 h|	        0 h|	        0 h|	        0 h|	        0 h|| 002-    40|P|line	        1 h|| 001-     1|P|line	        1 h|g	        1 h|| 001-     1|P|display	        1 h|g	        1 h|| 000-      |P|display	        1 h|| 001-     1|P|line	        2 h|| 002-    40|P|line
+hex shiftG rs shiftF rollDown d1 add shiftG rs d0 enter enter enter sst sst rs rs
+        0 h|	        0 h|g	 000-      |P	 000-      |fP	 000-      |P	 001-     1|P	 002-    40|P	 002-    40|gP	        0 h|	        0 h|	        0 h|	        0 h|	        0 h|	        0 h|| 002-    40|P|line	        1 h|| 001-     1|P|line	        1 h|| 002-    40|P|line	        2 h|| 001-     1|P|line
+hex shiftG rs shiftF rollDown d1 add shiftG rs d0 enter enter enter sst sst shiftG rs sst sst shiftG rs sst
+        0 h|	        0 h|g	 000-      |P	 000-      |fP	 000-      |P	 001-     1|P	 002-    40|P	 002-    40|gP	        0 h|	        0 h|	        0 h|	        0 h|	        0 h|	        0 h|| 002-    40|P|line	        1 h|| 001-     1|P|line	        1 h|g	 002-    40|P	 000-      |P	 001-     1|P	 001-     1|gP	        1 h|	        1 h|| 001-     1|P|line
+hex shiftG rs shiftF rollDown d1 shiftG rs sst sst sst sst
+        0 h|	        0 h|g	 000-      |P	 000-      |fP	 000-      |P	 001-     1|P	 001-     1|gP	        0 h|	        1 h|| 001-     1|P|line	        1 h|| 001-     1|P|line	        1 h|| 001-     1|P|line	        1 h|| 001-     1|P|line
+hex shiftG rs shiftF rollDown shiftG gto a d1 add gsb a d2 shiftG rs d0 enter enter enter gsb a sst sst sst sst sst sst sst
+        0 h|	        0 h|g	 000-      |P	 000-      |fP	 000-      |P	 000-      |gP	 000-      |P	 001-43,22, A|P	 002-     1|P	 003-    40|P	 003-    40|P	 004-  21 A|P	 005-     2|P	 005-     2|gP	        0 h|	        0 h|	        0 h|	        0 h|	        0 h|	        0 h|	  Error 5  || 001-43,22, A|P|line	        5 h|	  Error 5  || 004-  21 A|P|line	        5 h|	  Error 5  || 004-  21 A|P|line	        5 h|	  Error 5  || 004-  21 A|P|line	        5 h|
+hex shiftG rs shiftF rollDown shiftG rs d3 sst sst d1
+        0 h|	        0 h|g	 000-      |P	 000-      |fP	 000-      |P	 000-      |gP	        0 h|	        3 h|	        3 h|| 000-      |P|line	        3 h|| 000-      |P|line	        1 h|
+hex shiftG rs shiftF rollDown d1 add shiftG gsb shiftG rs d0 enter enter enter sst sst sst sst sst sst
+        0 h|	        0 h|g	 000-      |P	 000-      |fP	 000-      |P	 001-     1|P	 002-    40|P	 002-    40|gP	 003- 43 21|P	 003- 43 21|gP	        0 h|	        0 h|	        0 h|	        0 h|	        0 h|	        0 h|| 003- 43 21|P|line	        1 h|| 001-     1|P|line	        1 h|| 002-    40|P|line	        1 h|| 003- 43 21|P|line	        1 h|| 001-     1|P|line	        2 h|| 002-    40|P|line
+hex shiftG rs shiftF rollDown d1 d0 divide shiftG rs d0 sst sst sst sst sst
+        0 h|	        0 h|g	 000-      |P	 000-      |fP	 000-      |P	 001-     1|P	 002-     0|P	 003-    10|P	 003-    10|gP	        0 h|	        0 h|	  Error 0  || 003-    10|P|line	        0 h|	  Error 0  || 003-    10|P|line	        0 h|	  Error 0  || 003-    10|P|line
+hex d4 shiftF sto shiftG d4 d3 d0 b
+        0 h|	        4 h|	        4 h|f	        0 h|	        0 h|g	        0 h|	        0 h|	        0 h|	        b h|
+hex d4 shiftF sto shiftG d4 d3 d0 b enter d0 d0 b d1
+        0 h|	        4 h|	        4 h|f	        0 h|	        0 h|g	        0 h|	        0 h|	        0 h|	        b h|	        b h|	        0 h|	        0 h|	        b h|	        b h|
+hex d4 shiftF sto shiftG d4 d3 d5 b bsp d2
+        0 h|	        4 h|	        4 h|f	        0 h|	        0 h|g	        0 h|	        0 h|	        5 h|	        5 h|	        0 h|	        2 h|
+hex d8 shiftF sto shiftG d4 d3 d0 b d1 d2 bsp bsp bsp d4
+        0 h|	        8 h|	        8 h|f	        0 h|	        0 h|g	        0 h|	       00 h|	       00 h|	       0b h|	       b1 h|	       b1 h|	       0b h|	       00 h|	       00 h|	       04 h|
+hex d8 shiftF sto shiftG d4 d3 d1 d2 d3 bsp d5
+        0 h|	        8 h|	        8 h|f	        0 h|	        0 h|g	        0 h|	       00 h|	       01 h|	       12 h|	       12 h|	       01 h|	       15 h|
+hex d8 shiftF sto shiftG d4 d3 d0 d0 d0 d1 d2
+        0 h|	        8 h|	        8 h|f	        0 h|	        0 h|g	        0 h|	       00 h|	       00 h|	       00 h|	       00 h|	       01 h|	       12 h|
+oct d8 shiftF sto shiftG d4 d3 d0 d0 d1 d2 d3 d4 bsp bsp
+        0 o|	        0 o|	        0 o|f	        0 o|	        0 o|g	        0 o|	 00000000 .o|	 00000000 .o|	 00000000 .o|	 00000001 .o|	 00000012 .o|	 00000123 .o|	 00001234 .o|	 00000123 .o|	 00000012 .o|
+bin d4 shiftF sto shiftG d4 d3 d0 d0 d1 d0 d1 d1 bsp bsp bsp bsp bsp
+        0 b|	        0 b|	        0 b|f	        0 b|	        0 b|g	        0 b|	 00000000 .b|	 00000000 .b|	 00000000 .b|	 00000001 .b|	 00000010 .b|	 00000101 .b|	 00001011 .b|	 00000101 .b|	 00000010 .b|	 00000001 .b|	 00000000 .b|	 00000000 .b|
+bin d8 shiftF sto shiftG d4 d3 d0 d1 d0 bsp d1
+        0 b|	        0 b|	        0 b|f	        0 b|	        0 b|g	        0 b|	 00000000 .b|	 00000000 .b|	 00000001 .b|	 00000010 .b|	 00000001 .b|	 00000011 .b|
+dec d8 shiftF sto shiftG d4 d3 d0 d0 d1 d2 d3 d4
+        0 d|	        8 d|	        8 d|f	        0 d|	        0 d|g	        0 d|	        0 d|	        0 d|	       00 d|	      001 d|	     0012 d|	    00123 d|	    00123 d|
+hex d1 d0 shiftF sto shiftG d4 d3 d0 d0 a b c d e bsp bsp bsp bsp bsp bsp
+        0 h|	        1 h|	       10 h|	       10 h|f	        0 h|	        0 h|g	        0 h|	     0000 h|	     0000 h|	     0000 h|	     000A h|	     00Ab h|	     0AbC h|	     AbCd h|	     AbCd h|	     0AbC h|	     00Ab h|	     000A h|	     0000 h|	     0000 h|	     0000 h|
+hex d1 d0 shiftF sto shiftG d4 d3 d0 d0 a shiftG d5 d3 b
+        0 h|	        1 h|	       10 h|	       10 h|f	        0 h|	        0 h|g	        0 h|	     0000 h|	     0000 h|	     0000 h|	     000A h|	     000A h|g	     000A h|	        A h|	        b h|
+hex d1 d0 shiftF sto d0 d0 a shiftG d4 d3 b c
+        0 h|	        1 h|	       10 h|	       10 h|f	        0 h|	        0 h|	       00 h|	      00A h|	      00A h|g	      00A h|	     000A h|	     000b h|	     00bC h|
+hex d0 shiftF sto shiftG d4 d3 d0 d0 d1 d2 d3 shiftG rcl shiftG sto
+        0 h|	        0 h|	        0 h|f	        0 h|	        0 h|g	        0 h|	 00000000 .h|	 00000000 .h|	 00000000 .h|	 00000001 .h|	 00000012 .h|	 00000123 .h|	 00000123 .h|g	 00000012 .h.|	 00000012 .h.|g	 00000123 .h|
+dec d8 shiftF sto shiftG d4 d3 d0 d0 d1 d2 d3 bsp bsp bsp bsp d7
+        0 d|	        8 d|	        8 d|f	        0 d|	        0 d|g	        0 d|	        0 d|	        0 d|	       00 d|	      001 d|	     0012 d|	    00123 d|	     0012 d|	      001 d|	        0 d|	        0 d|	        7 d|
+dec d4 shiftF sto shiftG d4 d3 d0 d0 d7 d9
+        0 d|	        4 d|	        4 d|f	        0 d|	        0 d|g	        0 d|	        0 d|	        0 d|	       00 d|	      007 d|	      007 d|
+dec d8 shiftF sto shiftG d4 d3 d0 d0 d5 hex d0 d0 d5
+        0 d|	        8 d|	        8 d|f	        0 d|	        0 d|g	        0 d|	        0 d|	        0 d|	       00 d|	      005 d|	       05 h|	       00 h|	       00 h|	       05 h|
+hex d8 shiftF sto shiftG d4 d3 d0 d0 d5 dec d0 d0 d5 bsp
+        0 h|	        8 h|	        8 h|f	        0 h|	        0 h|g	        0 h|	       00 h|	       00 h|	       00 h|	       05 h|	        5 d|	        0 d|	       00 d|	      005 d|	        0 d|
+dec d8 shiftF sto shiftG d4 d3 d0 d0 d1 d2 bsp bsp bsp bsp d7
+        0 d|	        8 d|	        8 d|f	        0 d|	        0 d|g	        0 d|	        0 d|	        0 d|	       00 d|	      001 d|	     0012 d|	      001 d|	        0 d|	        0 d|	        0 d|	        7 d|
+dec d8 shiftF sto shiftG d4 d3 d0 d0 d0 d1 bsp bsp bsp bsp d7
+        0 d|	        8 d|	        8 d|f	        0 d|	        0 d|g	        0 d|	        0 d|	        0 d|	       00 d|	      000 d|	     0001 d|	        0 d|	        0 d|	        0 d|	        0 d|	        7 d|
+dec d8 shiftF sto shiftG d4 d3 d0 d1 bsp bsp d7
+        0 d|	        8 d|	        8 d|f	        0 d|	        0 d|g	        0 d|	        0 d|	        0 d|	       01 d|	        0 d|	        0 d|	        7 d|
+dec d8 shiftF sto shiftG d4 d3 d1 d0 d0 bsp bsp bsp d7
+        0 d|	        8 d|	        8 d|f	        0 d|	        0 d|g	        0 d|	        0 d|	        1 d|	       10 d|	      100 d|	       10 d|	        1 d|	        0 d|	        7 d|
+dec d8 shiftF sto shiftG d4 d3 d5 enter d0 d0 d1 bsp d7 swap
+        0 d|	        8 d|	        8 d|f	        0 d|	        0 d|g	        0 d|	        0 d|	        5 d|	        5 d|	        0 d|	       00 d|	      001 d|	        0 d|	        7 d|	        5 d|
+dec d8 shiftF sto shiftG d4 d3 d5 enter d0 d0 bsp d7 swap
+        0 d|	        8 d|	        8 d|f	        0 d|	        0 d|g	        0 d|	        0 d|	        5 d|	        5 d|	        0 d|	       00 d|	        0 d|	        7 d|	        5 d|
+hex d8 shiftF sto shiftG d4 d3 d5 enter d0 d0 d1 bsp d7 swap
+        0 h|	        8 h|	        8 h|f	        0 h|	        0 h|g	        0 h|	       00 h|	       05 h|	       05 h|	       00 h|	       00 h|	       01 h|	       00 h|	       07 h|	       05 h|
+oct d8 shiftF sto shiftG d4 d3 d5 enter d0 d1 bsp bsp d7 swap
+        0 o|	        0 o|	        0 o|f	        0 o|	        0 o|g	        0 o|	 00000000 .o|	 00000005 .o|	 00000005 .o|	 00000000 .o|	 00000001 .o|	 00000000 .o|	 00000000 .o|	 00000007 .o|	 00000005 .o|
+dec d8 shiftF sto d0 d0 d0 d1 bsp bsp bsp bsp d7
+        0 d|	        8 d|	        8 d|f	        0 d|	        0 d|	       00 d|	      000 d|	     0001 d|	      000 d|	       00 d|	        0 d|	        0 d|	        7 d|
+dec d5 enter d7 shiftF rs d1 swap rollDown
+        0 d|	        5 d|	        5 d|	        7 d|	        7 d|f	        0 d|	        1 d|	        0 d|	        1 d|
+dec d5 enter d7 shiftF sst d1 swap rollDown
+        0 d|	        5 d|	        5 d|	        7 d|	        7 d|f	        0 d|	        1 d|	        0 d|	        1 d|
+hex d5 enter d7 shiftF rs d1 swap rollDown
+        0 h|	        5 h|	        5 h|	        7 h|	        7 h|f	        0 h|	        1 h|	        0 h|	        1 h|
+hex d5 enter d7 shiftF sst d1 swap rollDown
+        0 h|	        5 h|	        5 h|	        7 h|	        7 h|f	        0 h|	        1 h|	        0 h|	        1 h|
+shiftF rcl d2 d5 enter d7 shiftF rs d1 swap rollDown
+        0 h|f	        0 h|	 0.00       |	 5         |	 5.00       |	 7         |	 7         |f	 0.00       |	 1         |	 0.00       |	 1.00       |
+shiftF rcl d2 d5 enter d7 shiftF sst d1 swap rollDown
+        0 h|f	        0 h|	 0.00       |	 5         |	 5.00       |	 7         |	 7         |f	 0.00       |	 1         |	 0.00       |	 1.00       |
+shiftG rs subtract shiftF rs d1 sst sst sst shiftG rs
+        0 h|g	 000-      |P	 001-    30|P	 001-    30|fP	 002- 45 31|P	 003-     1|P	 000-      |P	 001-    30|P	 002- 45 31|P	 002- 45 31|gP	        0 h|
+shiftG rs subtract shiftF sst d1 sst sst sst shiftG rs
+        0 h|g	 000-      |P	 001-    30|P	 001-    30|fP	 002- 45 32|P	 003-     1|P	 000-      |P	 001-    30|P	 002- 45 32|P	 002- 45 32|gP	        0 h|
+shiftG rs subtract shiftG rs d1 sst sst sst shiftG rs
+        0 h|g	 000-      |P	 001-    30|P	 001-    30|gP	        0 h|	        1 h|	     FFFF h|C| 001-    30|P|line	        1 h|C| 001-    30|CP|line	     FFFF h|C| 001-    30|CP|line	     FFFF h|gC	 000-      |CP

@@ -288,7 +288,10 @@ struct Calculator: Codable, Equatable {
         wakingWithOn = nil
         transient = nil
         switch heldAction {
-        case .step: step()
+        case .step:
+            step()
+            // The end of memory acts as RTN straight after the last line, not on the next SST.
+            if pc > program.count, error == nil { returnFromSubroutine() }
         case .run: running = true
         case nil: break
         }
@@ -502,7 +505,9 @@ struct Calculator: Codable, Equatable {
             liftEnabled = false
             windowOffset = 0
         case .bsp:
-            if entering, entryDigitCount > 1 {
+            // With flag 3 set, a decimal number backspaced down to zero is cleared outright.
+            let clears = flags[3] && base == .dec && x < 10
+            if entering, entryDigitCount > 1, !clears {
                 x /= UInt64(base.rawValue)
                 entryDigitCount -= 1
             } else {
@@ -549,7 +554,7 @@ struct Calculator: Codable, Equatable {
     }
 
     private static let floatActiveF: Set<Key> = [
-        .gsb, .gto, .rollDown, .swap, .bsp, .d1, .d2, .d3, .rcl, .d0, .dot, .chs,
+        .gsb, .gto, .rollDown, .swap, .bsp, .d1, .d2, .d3, .rcl, .d0, .dot, .chs, .rs, .sst,
     ]
     private static let floatActiveG: Set<Key> = [
         .d8, .oct, .bin, .d4, .d5, .d6, .rollDown, .bsp, .enter,
@@ -622,7 +627,9 @@ struct Calculator: Codable, Equatable {
         case .chs:  // EEX
             guard floatMode else { return false }
             return enterExponent()
-        default: return false  // (i), I
+        case .sst: try recall(indexWord())  // I
+        case .rs: try recall(register(try indirectIndex()))  // (i)
+        default: return false
         }
         return true
     }
@@ -1264,6 +1271,9 @@ struct Calculator: Codable, Equatable {
         return " \(complement.rawValue)-\(String(format: "%02d", wordSize))-\(bits)"
     }
 
+    /// Whether numbers are shown as wide as the word: flag 3, in every base but decimal.
+    var padsToWordSize: Bool { flags[3] && base != .dec }
+
     func digitString(_ value: UInt64, _ base: Base) -> (negative: Bool, digits: String) {
         if base == .dec {
             let (neg, mag) = signMagnitude(value)
@@ -1344,7 +1354,7 @@ struct Calculator: Codable, Equatable {
                     : (DecimalFloat(word: x) ?? .zero).cells(decimals: floatDecimals, scientific: scientific))
         } else {
             display.cells = numberCells(
-                x, base, offset: windowOffset, minimumDigits: entering ? entryDigitCount : 0)
+                x, base, offset: windowOffset, minimumDigits: entering && !padsToWordSize ? entryDigitCount : 0)
         }
         return display
     }
