@@ -87,8 +87,9 @@ the display is compared position for position after every key: 54,600 sequences,
 | Storage registers, flags and display functions | 5,000 |
 
 The two agree on all but the cases listed below. Of these sequences, 3,204 are
-recorded in `SN16CTests/Fixtures` and replayed on every test run, with no need for
-the firmware.
+recorded in `SN16CTests/Fixtures`, along with 1,496 more written by hand to cover
+behaviour that was checked on a real HP-16C. All 4,700 are replayed on every test
+run, with no need for the firmware.
 
 ## Differences from the real machine
 
