@@ -177,10 +177,11 @@ struct LegendText: View {
                     // Between a key face's heavy letters the sign is heavier and more compact.
                     let heavy = markup.contains("«")
                     ExchangeGlyph()
-                        .stroke(.foreground, style: StrokeStyle(lineWidth: size * (heavy ? 0.115 : 0.085), lineJoin: .miter))
-                        .frame(width: size * (heavy ? 0.42 : 0.46), height: size * (heavy ? 0.60 : 0.80))
-                        .padding(.leading, size * 0.10)
-                        .padding(.trailing, size * 0.10 + (heavy ? 0.5 : 0))
+                        .stroke(.foreground, style: StrokeStyle(lineWidth: size * (heavy ? 0.115 : 0.105), lineJoin: .miter))
+                        .frame(width: size * (heavy ? 0.42 : 0.46), height: size * (heavy ? 0.60 : 0.76))
+                        // In a gold legend the sign stands a little apart from its neighbours.
+                        .padding(.leading, size * (heavy ? 0.10 : 0.17))
+                        .padding(.trailing, size * (heavy ? 0.10 : 0.17) + (heavy ? 0.5 : 0))
                         .alignmentGuide(.firstTextBaseline) { $0[.bottom] - size * 0.04 }
                 case .lessOrEqual:
                     // The original's sign has a slanted lower bar and light strokes, which no system
@@ -554,7 +555,7 @@ private struct KeyCapStyle: ButtonStyle {
     private var plainSize: CGFloat {
         // The exchange key's legend is a little larger than the other variable legends.
         if spec.key == .swap { return 16.5 }
-        if spec.label.contains("{") { return 15.5 }
+        if spec.label.contains("{") || spec.label.contains("«") { return 15.5 }
         return spec.label.count > 1 ? 17.5 : 20.5
     }
 }

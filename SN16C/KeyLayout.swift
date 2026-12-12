@@ -61,7 +61,7 @@ enum KeyLayout {
         KeySpec(.d9, "9", f: "RMD", g: "DBLR", row: 0, col: 8),
         KeySpec(.divide, "÷", f: "XOR", g: "DBL÷", row: 0, col: 9),
 
-        KeySpec(.gsb, "GSB", f: "{x}≷({i})", g: "RTN", row: 1, col: 0),
+        KeySpec(.gsb, "GSB", f: "{x}≷(\u{200A}i\u{200A})", g: "RTN", row: 1, col: 0),
         KeySpec(.gto, "GTO", f: "{x}≷|I|", g: "LBL", row: 1, col: 1),
         KeySpec(.hex, "HEX", g: "DSZ", row: 1, col: 2),
         KeySpec(.dec, "DEC", g: "ISZ", row: 1, col: 3),
@@ -72,7 +72,7 @@ enum KeyLayout {
         KeySpec(.d6, "6", f: "B?", g: "F?", row: 1, col: 8),
         KeySpec(.multiply, "×", f: "AND", g: "DBL×", row: 1, col: 9),
 
-        KeySpec(.rs, "R/S", f: "({i})", g: "P/R", row: 2, col: 0),
+        KeySpec(.rs, "R/S", f: "(\u{200A}i\u{200A})", g: "P/R", row: 2, col: 0),
         KeySpec(.sst, "SST", f: "|I|", g: "BST", row: 2, col: 1),
         KeySpec(.rollDown, "R↓", f: "PRGM", g: "R↑", row: 2, col: 2),
         KeySpec(.swap, "«x»≷«y»", f: "REG", g: "PSE", row: 2, col: 3),
