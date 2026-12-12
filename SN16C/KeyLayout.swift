@@ -12,7 +12,10 @@ import Foundation
 /// Legends and grid position for one key on the 4 × 10 keyboard.
 ///
 /// Legend strings use a little markup: `{x}` is an italic serif variable,
-/// `|I|` an upright serif letter, and `[n]` a subscript.
+/// `|I|` an upright serif letter, `[n]` a subscript,
+/// `‹x›` an italic serif variable as tall as the capitals beside it,
+/// `«x»` a heavier, sturdier italic variable for a key face,
+/// and a hair space (U+200A) a small fixed gap.
 struct KeySpec: Identifiable {
     let key: Key
     let label: String
@@ -72,23 +75,23 @@ enum KeyLayout {
         KeySpec(.rs, "R/S", f: "({i})", g: "P/R", row: 2, col: 0),
         KeySpec(.sst, "SST", f: "|I|", g: "BST", row: 2, col: 1),
         KeySpec(.rollDown, "R↓", f: "PRGM", g: "R↑", row: 2, col: 2),
-        KeySpec(.swap, "{x}≷{y}", f: "REG", g: "PSE", row: 2, col: 3),
-        KeySpec(.bsp, "BSP", f: "PREFIX", g: "CL{x}", row: 2, col: 4),
-        KeySpec(.enter, "ENTER", f: "WINDOW", g: "LST{x}", row: 2, col: 5),
-        KeySpec(.d1, "1", f: "1'S", g: "{x}≤{y}", row: 2, col: 6),
-        KeySpec(.d2, "2", f: "2'S", g: "{x}<0", row: 2, col: 7),
-        KeySpec(.d3, "3", f: "UNSGN", g: "{x}>{y}", row: 2, col: 8),
-        KeySpec(.subtract, "−", f: "NOT", g: "{x}>0", row: 2, col: 9),
+        KeySpec(.swap, "«x»≷«y»", f: "REG", g: "PSE", row: 2, col: 3),
+        KeySpec(.bsp, "BSP", f: "PREFIX", g: "CL\u{200A}‹x›", row: 2, col: 4),
+        KeySpec(.enter, "ENTER", f: "WINDOW", g: "LST\u{200A}‹x›", row: 2, col: 5),
+        KeySpec(.d1, "1", f: "1'S", g: "‹x›≤‹y›", row: 2, col: 6),
+        KeySpec(.d2, "2", f: "2'S", g: "‹x›<0", row: 2, col: 7),
+        KeySpec(.d3, "3", f: "UNSGN", g: "‹x›>‹y›", row: 2, col: 8),
+        KeySpec(.subtract, "−", f: "NOT", g: "‹x›>0", row: 2, col: 9),
 
         KeySpec(.on, "ON", row: 3, col: 0),
         KeySpec(.shiftF, "f", row: 3, col: 1),
         KeySpec(.shiftG, "g", row: 3, col: 2),
         KeySpec(.sto, "STO", f: "WSIZE", g: "<", row: 3, col: 3),
         KeySpec(.rcl, "RCL", f: "FLOAT", g: ">", row: 3, col: 4),
-        KeySpec(.d0, "0", f: "MEM", g: "{x}≠{y}", row: 3, col: 6),
-        KeySpec(.dot, "•", f: "STATUS", g: "{x}≠0", row: 3, col: 7),
-        KeySpec(.chs, "CHS", f: "EEX", g: "{x}={y}", row: 3, col: 8),
-        KeySpec(.add, "+", f: "OR", g: "{x}=0", row: 3, col: 9),
+        KeySpec(.d0, "0", f: "MEM", g: "‹x›≠‹y›", row: 3, col: 6),
+        KeySpec(.dot, "•", f: "STATUS", g: "‹x›≠0", row: 3, col: 7),
+        KeySpec(.chs, "CHS", f: "EEX", g: "‹x›=‹y›", row: 3, col: 8),
+        KeySpec(.add, "+", f: "OR", g: "‹x›=0", row: 3, col: 9),
     ]
 
     static let groups: [KeyGroup] = [
