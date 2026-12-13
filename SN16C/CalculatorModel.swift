@@ -40,6 +40,7 @@ final class CalculatorModel {
             calculator = saved
             calculator.transient = nil
             calculator.heldAction = nil
+            calculator.selfTest = nil
             // Like the real machine, it always wakes up in Run mode with nothing running.
             calculator.programMode = false
             calculator.running = false
@@ -56,36 +57,46 @@ final class CalculatorModel {
 
     /// True from when ON `.` has used the Mac keyboard's point until that key press has
     /// been seen, so that the same press doesn't also key in a decimal point.
-    private(set) var pointTakenByOn = false
+    private(set) var keyTakenByOn: Key?
 
-    /// The point's own press, arriving after ON `.` has used it. Returns true if this was it.
-    func passOverPoint(released: Bool) -> Bool {
-        guard pointTakenByOn else { return false }
-        if released { pointTakenByOn = false }
+    /// The key's own press, arriving after an ON combination has used it. Returns true if
+    /// this was it.
+    func passOver(_ key: Key, released: Bool) -> Bool {
+        guard keyTakenByOn == key else { return false }
+        if released { keyTakenByOn = nil }
         return true
     }
 
-    /// ON `.`: the calculator has just been switched on by an ON press that is still
-    /// down, and the point is down on the Mac keyboard. The keyboard is asked directly
-    /// because key presses don't arrive while the mouse button is held on a key.
-    private func takePointForOn() {
+    /// ON `.` and ON `×`: the calculator has just been switched on by an ON press that is
+    /// still down, and the other key is down on the Mac keyboard. The keyboard is asked
+    /// directly because key presses don't arrive while the mouse button is held on a key.
+    private func takeKeyForOn() {
         guard calculator.wakingWithOn == true else { return }
-        let pointIsDown = [47, 65].contains {  // the main keyboard's point, and the keypad's
-            CGEventSource.keyState(.combinedSessionState, key: CGKeyCode($0))
+        // Each key on the main keyboard, and on the keypad.
+        var candidates: [(key: Key, codes: [Int])] = [(.dot, [47, 65]), (.multiply, [67])]
+        // On the main keyboard `*` is Shift with 8.
+        if CGEventSource.flagsState(.combinedSessionState).contains(.maskShift) {
+            candidates.append((.multiply, [28]))
         }
-        guard pointIsDown else { return }
-        calculator.keyDown(.dot)
-        pointTakenByOn = true
+        for candidate in candidates {
+            let isDown = candidate.codes.contains {
+                CGEventSource.keyState(.combinedSessionState, key: CGKeyCode($0))
+            }
+            guard isDown else { continue }
+            calculator.keyDown(candidate.key)
+            keyTakenByOn = candidate.key
+            return
+        }
     }
 
     /// A key goes down, under the pointer or on the Mac keyboard.
     func keyDown(_ key: Key) {
         releaseTask?.cancel()
         repeatTask?.cancel()
-        if key != .dot { pointTakenByOn = false }
+        if key != keyTakenByOn { keyTakenByOn = nil }
         let wasBackStep = calculator.prefix == .g
         if !calculator.keyDown(key) { NSSound.beep() }
-        if key == .on { takePointForOn() }
+        if key == .on { takeKeyForOn() }
         save()
         runProgramIfNeeded()  // stops the loop if this key halted a running program
 
@@ -106,7 +117,7 @@ final class CalculatorModel {
     func keyUp() {
         releaseTask?.cancel()
         repeatTask?.cancel()
-        takePointForOn()
+        takeKeyForOn()
         calculator.keyUp()
         save()
         runProgramIfNeeded()

@@ -88,6 +88,30 @@ struct LCD: Equatable {
     var carry = false
     var outOfRange = false
     var prgm = false
+    /// On the glass, which all the Voyager calculators share, and lit only by the self-test.
+    var user = false
+    var begin = false
+    var rad = false
+    var dmy = false
+
+    /// What the self-test ends on: every segment, comma and annunciator.
+    static var everythingLit: LCD {
+        var display = LCD()
+        display.cells[0].char = "-"
+        for index in 1..<cellCount {
+            display.cells[index] = Cell(char: "8", dot: false, comma: true)
+        }
+        display.user = true
+        display.f = true
+        display.g = true
+        display.begin = true
+        display.outOfRange = true
+        display.rad = true
+        display.dmy = true
+        display.carry = true
+        display.prgm = true
+        return display
+    }
 
     /// Plain-text rendering with surrounding blanks trimmed, e.g. `"-1 d"` or `"00000000 .b"`.
     var text: String {
@@ -222,6 +246,9 @@ struct Calculator: Codable, Equatable {
     /// Set while the ON press that switched the calculator on is still down: true until
     /// another key has been pressed with it, false after.
     var wakingWithOn: Bool?
+    /// Set by ON `×`, the self-test: every segment and annunciator shows until a key is
+    /// pressed. Optional so that states saved before it existed still load.
+    var selfTest: Bool?
 
     // MARK: - Word helpers
 
@@ -327,14 +354,22 @@ struct Calculator: Codable, Equatable {
             programMode = false  // and it wakes in Run mode
             entryKeys = []
             wakingWithOn = isOn
+            selfTest = nil
             return true
         }
         guard isOn else { return true }
         if wakingWithOn != nil {
             // ON `.`: with ON still down from switching on, `.` swaps the point and the
-            // comma. Once, however many keys follow before ON is let go.
+            // comma. Once, however many keys follow before ON is let go. ON `×` shows the
+            // self-test's display.
             if wakingWithOn == true, key == .dot { marksSwapped = marksSwapped == true ? nil : true }
+            if wakingWithOn == true, key == .multiply { selfTest = true }
             wakingWithOn = false
+            return true
+        }
+        if selfTest == true {
+            // The key that ends the self-test's display does nothing else.
+            selfTest = nil
             return true
         }
         if error != nil {
@@ -1357,6 +1392,7 @@ struct Calculator: Codable, Equatable {
         var display = LCD()
         // Switched on, the display stays blank until ON is let go.
         guard isOn, wakingWithOn == nil else { return display }
+        if selfTest == true { return .everythingLit }
         // A program line shown in Run mode, as BST does, lights PRGM while it is up.
         var shownLine: Int?
         if case .line(let line) = transient { shownLine = line }

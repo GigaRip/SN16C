@@ -68,7 +68,7 @@ The window has no title bar:
 
 The keyboard is for entering numbers. Every other key is clicked, including the `f` and `g` prefix keys: the F key types the hexadecimal digit. A key held down on the keyboard behaves as it does when held with the mouse.
 
-To show numbers as `1.234,50` rather than `1,234.50`, switch the calculator off, then hold ON down with the mouse, press `.` on the keyboard and keep it down, let go of ON, and let go of `.`. The same again switches back. This is the real machine's ON `.`, and like the real one it remembers the setting.
+To show numbers as `1.234,50` rather than `1,234.50`, switch the calculator off, then hold ON down with the mouse, press `.` on the keyboard and keep it down, let go of ON, and let go of `.`. The same again switches back. This is the real machine's ON `.`, and like the real one it remembers the setting. To light every segment and annunciator, as the self-test does, do the same with `*` (Shift with 8, or the keypad's) in place of `.`; any key clears it.
 
 ## Checked against the real firmware
 
@@ -105,8 +105,9 @@ and the two stop before the same program lines.
   rounded. The real machine's is occasionally one off in the last bit, in roughly one
   conversion in a thousand, when the exact value falls very close to a rounding boundary.
   This is deliberate: SN-16C gives the correct result and will keep doing so.
-- **ON.** The ON key blanks the display. Of the ON-key combinations only ON `.` is
-  implemented; the others (memory reset, self-tests) are not.
+- **ON.** The ON key blanks the display. Of the ON-key combinations, ON `.` is
+  implemented, and ON `×` shows what the self-test ends on, every segment and annunciator
+  lit, without testing anything; the others (memory reset, the keyboard test) are not.
 - **Memory given back by a program.** When program lines are deleted, the registers that
   reappear are empty. On the real machine they hold whatever the program left there.
 
