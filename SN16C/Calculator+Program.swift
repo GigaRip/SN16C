@@ -144,6 +144,8 @@ extension Calculator {
             let recall = keys == [.shiftF, .rs] || keys == [.shiftF, .sst]
             program.insert(Instruction(keys: recall ? [.rcl, keys[1]] : keys), at: pc)
             pc += 1
+            // Keying in a line drops pending subroutine returns.
+            returnStack = []
             // Program lines take over the top of memory; whatever registers were there are lost.
             for digit in (Calculator.memoryDigits - allocatedProgramBytes * 2)..<Calculator.memoryDigits {
                 memory[digit] = 0
@@ -158,6 +160,8 @@ extension Calculator {
                 if pc > 0 {
                     program.remove(at: pc - 1)
                     pc -= 1
+                    // Deleting a line drops pending subroutine returns, as keying one in does.
+                    returnStack = []
                 }
             case .clearProgram:
                 program = []
@@ -167,7 +171,13 @@ extension Calculator {
             case .showMemory: transient = .text(memoryText)
             case .showStatus: transient = .text(statusText)
             case .gotoLine(let line):
-                if line <= program.count { pc = line } else { error = 4 }
+                if line <= program.count {
+                    // GTO drops pending returns in Program mode too.
+                    pc = line
+                    returnStack = []
+                } else {
+                    error = 4
+                }
             }
         }
         return true
@@ -208,6 +218,8 @@ extension Calculator {
             running = false
             entering = false
         }
+        // Stopped past the last line, the program is at the end of memory: line 000.
+        if !running, pc > program.count { pc = 0 }
     }
 
     mutating func returnFromSubroutine() {
@@ -225,7 +237,9 @@ extension Calculator {
 
         switch (keys[0], second) {
         case (.rs, _):
-            finish()
+            // R/S ends a number being keyed in and leaves stack lift as it was.
+            entering = false
+            windowOffset = 0
             running = false
         case (.gto, let target?):
             guard let label = try labelNumber(for: target) else { return }

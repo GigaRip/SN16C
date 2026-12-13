@@ -289,16 +289,26 @@ struct Calculator: Codable, Equatable {
         transient = nil
         switch heldAction {
         case .step:
-            // Stepping from the top of memory ends a number being keyed in. From a line it
-            // does not, so a number line carries the number on.
-            if pc == 0 { entering = false }
+            // From a line, a stepped number line carries on the number being keyed in.
+            leaveEndOfMemory()
             step()
-            // The end of memory acts as RTN straight after the last line, not on the next SST.
-            if pc > program.count, error == nil { returnFromSubroutine() }
-        case .run: running = true
+            // Past the last line is the end of memory, which is line 000.
+            if pc > program.count { pc = 0 }
+        case .run:
+            leaveEndOfMemory()
+            running = true
         case nil: break
         }
         heldAction = nil
+    }
+
+    /// SST or R/S at the end of memory, which is where line 000 is: the end is a return, so
+    /// a number being keyed in ends and a pending return is taken before anything runs.
+    /// With none pending, line 001 is next.
+    private mutating func leaveEndOfMemory() {
+        guard pc == 0 || pc > program.count else { return }
+        entering = false
+        pc = returnStack.popLast() ?? 0
     }
 
     /// The key goes down. Returns false if the key did nothing
@@ -336,6 +346,7 @@ struct Calculator: Codable, Equatable {
         }
         if running {  // any key halts a running program
             running = false
+            if pc > program.count { pc = 0 }
             return true
         }
         return programMode ? programPress(key) : keyboard(key)
@@ -459,8 +470,9 @@ struct Calculator: Codable, Equatable {
             let line = try findLabel(label, from: pc)
             finishKeepingWindow()
             pc = line
+            // GSB and GTO from the keyboard both drop pending returns.
+            returnStack = []
             if pend == .gsb {
-                returnStack = []
                 transient = .line(line)
                 heldAction = .run
             }
@@ -476,6 +488,7 @@ struct Calculator: Codable, Equatable {
             let line = lineDigits.reduce(0) { $0 * 10 + $1 }
             guard line <= program.count else { throw CalcError(code: 4, keepsWindow: true) }
             pc = line
+            returnStack = []
             return true
         case .label:
             // LBL does nothing from the keyboard, except to enable stack lift.
@@ -757,9 +770,13 @@ struct Calculator: Codable, Equatable {
         windowOffset = 0
     }
 
-    /// The line that will execute next: line 000 is only the top of memory, so from
-    /// there it is line 001, if there is one.
-    var nextLine: Int { pc == 0 && !program.isEmpty ? 1 : pc }
+    /// The line that will execute next. Line 000 is the end of memory as well as its top:
+    /// from there it is the line a pending return goes back to, or line 001 if there is one.
+    var nextLine: Int {
+        guard pc == 0 || pc > program.count else { return pc }
+        if let pending = returnStack.last { return pending }
+        return program.isEmpty ? 0 : 1
+    }
 
     /// For the functions that end digit entry but leave a scrolled display where it is:
     /// storing, and moving around or starting a program.
@@ -1354,6 +1371,10 @@ struct Calculator: Codable, Equatable {
             for (i, ch) in text.prefix(LCD.cellCount - 1).enumerated() { display.cells[i + 1].char = ch }
         } else if programMode || shownLine != nil {
             display.cells = marked(lineCells(shownLine ?? pc))
+            // The original shows an F at line 000 while a subroutine return is pending.
+            if (shownLine ?? pc) == 0, !returnStack.isEmpty {
+                display.cells[LCD.cellCount - 1].char = "F"
+            }
         } else if case .show(let shownBase) = transient {
             display.cells = numberCells(x, shownBase, offset: windowOffset)
         } else if floatMode {

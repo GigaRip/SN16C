@@ -21,7 +21,7 @@ struct FirmwareTests {
     static let fixtures = [
         "integer", "float", "conversion", "conversion-rounding",
         "program-entry", "program-run", "registers-and-display", "stack-lift", "abandoned-functions",
-        "index-step-and-leading-zeros", "program-stepping",
+        "index-step-and-leading-zeros", "program-stepping", "stepping-and-end-of-memory",
     ]
 
     @Test(arguments: fixtures) func matchesTheRecordedFirmware(_ name: String) throws {

@@ -951,3 +951,114 @@ struct CalculatorTests {
         }
     }
 }
+
+/// Stepping, the end of program memory and pending subroutine returns, as the
+/// HP-16C's firmware has them.
+struct SteppingAndEndOfMemoryTests {
+    /// Presses the keys, running any program one of them starts to its end.
+    private func press(_ keys: Key..., on calc: inout Calculator) {
+        for key in keys {
+            calc.press(key)
+            calc.run()
+        }
+    }
+
+    /// LBL A, GSB B, 5, RTN, LBL B, then the lines given, keyed in from an empty memory.
+    private func subroutineProgram(_ tail: Key..., into calc: inout Calculator) {
+        press(.shiftG, .rs, .shiftG, .gto, .a, .gsb, .b, .d5, .shiftG, .gsb, .shiftG, .gto, .b, on: &calc)
+        for key in tail { calc.press(key) }
+        press(.shiftG, .rs, on: &calc)
+    }
+
+    @Test func steppingOffTheEndOfASubroutineReturnsOnTheNextStep() {
+        var calc = Calculator()
+        subroutineProgram(.d7, .d8, into: &calc)
+        press(.gto, .a, .sst, .sst, .sst, .sst, .sst, on: &calc)
+        #expect(calc.lcd.text == "78 h")
+        // The last line has run: the program is at the end of memory with the return pending.
+        #expect(calc.pc == 0)
+        #expect(calc.returnStack == [3])
+        calc.keyDown(.sst)
+        #expect(calc.lcd.text == "003-     5")
+        calc.keyUp()
+        // The end of memory is the subroutine's RTN, so the 5 starts a new number.
+        #expect(calc.lcd.text == "5 h")
+        #expect(calc.returnStack.isEmpty)
+    }
+
+    @Test func aDigitKeyedAfterTheLastSteppedLineCarriesTheNumberOn() {
+        var calc = Calculator()
+        subroutineProgram(.d7, .d8, into: &calc)
+        press(.gto, .a, .sst, .sst, .sst, .sst, .sst, .d9, on: &calc)
+        #expect(calc.lcd.text == "789 h")
+    }
+
+    @Test func lineZeroShowsAnFWhileAReturnIsPending() {
+        var calc = Calculator()
+        subroutineProgram(.rs, .d7, .shiftG, .gsb, into: &calc)
+        press(.gsb, .a, on: &calc)
+        // Stopped on line 007 inside B. Two steps on in Program mode is line 000.
+        press(.shiftG, .rs, .sst, .sst, on: &calc)
+        #expect(calc.lcd.text == "000-     F")
+        press(.sst, on: &calc)
+        #expect(calc.lcd.text == "001-43,22, A")
+    }
+
+    @Test func runStopAtLineZeroTakesAPendingReturn() {
+        var calc = Calculator()
+        subroutineProgram(.rs, .d7, .shiftG, .gsb, into: &calc)
+        press(.gsb, .a, on: &calc)
+        press(.shiftG, .rs, .shiftG, .sst, .shiftG, .sst, .shiftG, .sst, .shiftG, .sst, on: &calc)
+        press(.shiftG, .sst, .shiftG, .sst, .shiftG, .sst, .shiftG, .rs, on: &calc)
+        #expect(calc.pc == 0)
+        calc.keyDown(.rs)
+        #expect(calc.lcd.text == "003-     5")
+        calc.keyUp()
+        calc.run()
+        #expect(calc.lcd.text == "5 h")
+        #expect(calc.returnStack.isEmpty)
+    }
+
+    @Test func keyboardGTODropsPendingReturns() {
+        var calc = Calculator()
+        subroutineProgram(.rs, .d7, .shiftG, .gsb, into: &calc)
+        press(.gsb, .a, on: &calc)
+        #expect(calc.returnStack == [3])
+        press(.gto, .b, on: &calc)
+        #expect(calc.returnStack.isEmpty)
+        // B now runs as a program of its own, and its RTN ends it.
+        press(.rs, .rs, on: &calc)
+        #expect(calc.lcd.text == "7 h")
+
+        press(.gsb, .a, .gto, .dot, .d0, .d0, .d5, on: &calc)
+        #expect(calc.returnStack.isEmpty)
+    }
+
+    @Test func programModeGTOAndEditingDropPendingReturns() {
+        var calc = Calculator()
+        subroutineProgram(.rs, .d7, .shiftG, .gsb, into: &calc)
+        press(.gsb, .a, .shiftG, .rs, .gto, .dot, .d0, .d0, .d0, .shiftG, .rs, on: &calc)
+        #expect(calc.returnStack.isEmpty)
+
+        press(.gsb, .a, .shiftG, .rs, .d9, .shiftG, .rs, on: &calc)
+        #expect(calc.returnStack.isEmpty)
+
+        press(.gsb, .a, .shiftG, .rs, .bsp, .shiftG, .rs, on: &calc)
+        #expect(calc.returnStack.isEmpty)
+    }
+
+    @Test func aProgramStoppedPastItsLastLineIsAtLineZero() {
+        var calc = Calculator()
+        press(.shiftG, .rs, .d7, .rs, .shiftG, .rs, .gto, .dot, .d0, .d0, .d0, .rs, on: &calc)
+        #expect(calc.lcd.text == "7 h")
+        #expect(calc.pc == 0)
+    }
+
+    @Test func runStopInAProgramLeavesStackLiftAsItWas() {
+        var calc = Calculator()
+        press(.shiftG, .rs, .shiftG, .gto, .a, .enter, .rs, .shiftG, .rs, on: &calc)
+        // ENTER disables stack lift and the R/S after it leaves it disabled, so the 7 replaces X.
+        press(.d5, .gsb, .a, .d7, .swap, .rollDown, .rollDown, on: &calc)
+        #expect(calc.lcd.text == "0 h")
+    }
+}
