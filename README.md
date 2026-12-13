@@ -93,6 +93,11 @@ program, the end of program memory and pending subroutine returns, were compared
 the simulated firmware only. All 5,255 are replayed on every test run, with no need
 for the firmware.
 
+A key pressed while a program runs was compared separately, at 30 moments in each of
+eight programs, with eleven things done next at each: resuming, stepping, GTO, GSB and
+stopping a second time. All 2,611 cases that the simulated firmware finished agree,
+and the two stop before the same program lines.
+
 ## Differences from the real machine
 
 - **Speed.** Programs run far faster than on the original.

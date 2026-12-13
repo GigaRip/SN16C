@@ -1062,3 +1062,102 @@ struct SteppingAndEndOfMemoryTests {
         #expect(calc.lcd.text == "0 h")
     }
 }
+
+/// A key pressed while a program runs stops it between two lines, and R/S carries on
+/// from there as if it had never stopped.
+struct StoppedWhileRunningTests {
+    private func press(_ keys: [Key], on calc: inout Calculator) {
+        for key in keys { calc.press(key) }
+    }
+
+    /// Keys a program in, starts it, and checks that stopping it after every possible
+    /// number of lines and resuming gives what an uninterrupted run gives.
+    private func stopAndResume(program: [Key], start: [Key], stopKey: Key = .rs) {
+        var whole = Calculator()
+        press([.shiftG, .rs] + program + [.shiftG, .rs] + start, on: &whole)
+        var lines = 0
+        var reference = whole
+        while reference.running, lines < 10_000 {
+            reference.step()
+            lines += 1
+        }
+        #expect(!reference.running)
+        #expect(lines > 20)
+
+        for stop in 1..<lines {
+            var calc = whole
+            calc.run(maxSteps: stop)
+            #expect(calc.running)
+            calc.press(stopKey)
+            // The key only stops the program: it does nothing of its own.
+            #expect(!calc.running, "after \(stop) lines")
+            calc.press(.rs)
+            calc.run()
+            #expect(calc.lcd.text == reference.lcd.text, "after \(stop) lines")
+            #expect([calc.x, calc.y, calc.z, calc.t] == [reference.x, reference.y, reference.z, reference.t], "after \(stop) lines")
+            #expect(calc.indexBits == reference.indexBits, "after \(stop) lines")
+            #expect(calc.returnStack == reference.returnStack, "after \(stop) lines")
+            #expect(calc.pc == reference.pc, "after \(stop) lines")
+        }
+    }
+
+    @Test func aKeyPressedInTheMiddleOfANumberLetsItFinish() {
+        var calc = Calculator()
+        // LBL A, 1, 2, ENTER, 3, RTN.
+        press([.shiftG, .rs, .shiftG, .gto, .a, .d1, .d2, .enter, .d3, .shiftG, .gsb, .shiftG, .rs, .gsb, .a], on: &calc)
+        calc.run(maxSteps: 2)
+        // The program has keyed in the 1. The 2 and the ENTER that ends the number run
+        // before it stops, so it stops on line 005.
+        calc.press(.rs)
+        #expect(!calc.running)
+        #expect(calc.lcd.text == "12 h")
+        #expect(calc.pc == 5)
+        calc.press(.rs)
+        calc.run()
+        #expect(calc.lcd.text == "3 h")
+        #expect([calc.x, calc.y, calc.z] == [3, 0x12, 0])
+    }
+
+    @Test func aCountingLoop() {
+        // LBL A, 20, STO I, 0, LBL B, 1, +, DSZ, GTO B, RTN.
+        stopAndResume(
+            program: [.shiftG, .gto, .a, .d2, .d0, .sto, .sst, .d0, .shiftG, .gto, .b, .d1, .add, .shiftG, .hex, .gto, .b, .shiftG, .gsb],
+            start: [.gsb, .a])
+    }
+
+    @Test func subroutinesThreeDeepStoppedWithADigit() {
+        stopAndResume(
+            program: [
+                .shiftG, .gto, .a, .d1, .d0, .sto, .sst, .d0, .shiftG, .gto, .b, .gsb, .c, .shiftG, .hex, .gto, .b, .shiftG, .gsb,
+                .shiftG, .gto, .c, .d1, .gsb, .d, .add, .shiftG, .gsb,
+                .shiftG, .gto, .d, .d2, .gsb, .e, .add, .shiftG, .gsb,
+                .shiftG, .gto, .e, .d3, .enter, .add, .shiftG, .gsb,
+            ],
+            start: [.gsb, .a], stopKey: .d5)
+    }
+
+    @Test func digitLinesEnterAndClearX() {
+        // The stops fall between digit lines and after ENTER and CLx, where stack lift is off.
+        stopAndResume(
+            program: [
+                .shiftG, .gto, .a, .d1, .d4, .sto, .sst, .shiftG, .gto, .b, .d1, .d2, .enter, .d3, .d4, .add, .shiftG, .bsp,
+                .d5, .d6, .enter, .shiftG, .hex, .gto, .b, .shiftG, .gsb,
+            ],
+            start: [.gsb, .a])
+    }
+
+    @Test func aSubroutineThatRunsOffTheEndOfMemory() {
+        stopAndResume(
+            program: [
+                .shiftG, .gto, .a, .d1, .d0, .sto, .sst, .d0, .shiftG, .gto, .b, .gsb, .c, .shiftG, .hex, .gto, .b, .d7, .shiftG, .gsb,
+                .shiftG, .gto, .c, .d3, .d4, .add, .d1,
+            ],
+            start: [.gsb, .a], stopKey: .enter)
+    }
+
+    @Test func aLoopInFloatingPointMode() {
+        stopAndResume(
+            program: [.shiftG, .gto, .a, .d1, .d6, .sto, .sst, .d0, .shiftG, .gto, .b, .d1, .dot, .d5, .add, .shiftG, .hex, .gto, .b, .shiftG, .gsb],
+            start: [.shiftF, .rcl, .d2, .gsb, .a], stopKey: .sst)
+    }
+}

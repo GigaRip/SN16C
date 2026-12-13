@@ -345,6 +345,13 @@ struct Calculator: Codable, Equatable {
             return true
         }
         if running {  // any key halts a running program
+            // The original does not look at the keyboard while a program is keying a number
+            // in: the number is finished, by the line after it, before the program stops.
+            var lines = 0
+            while running, entering, error == nil, lines < 100 {
+                step()
+                lines += 1
+            }
             running = false
             if pc > program.count { pc = 0 }
             return true
