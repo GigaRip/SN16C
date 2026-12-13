@@ -230,7 +230,7 @@ struct LegendText: View {
                         .padding(.trailing, size * 0.16)
                         .overlay(
                             RadicalGlyph()
-                                .stroke(.foreground, style: StrokeStyle(lineWidth: size * 0.11, lineJoin: .miter))
+                                .stroke(.foreground, style: StrokeStyle(lineWidth: size * 0.135, lineJoin: .miter))
                                 // The bar runs half a point past the legend's own width, which moves its
                                 // tick right without shifting the letter the legend is centred on.
                                 .padding(.trailing, -0.5))
