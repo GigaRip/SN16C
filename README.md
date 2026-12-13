@@ -70,6 +70,8 @@ The keyboard is for entering numbers. Every other key is clicked, including the 
 
 To show numbers as `1.234,50` rather than `1,234.50`, switch the calculator off, then hold ON down with the mouse, press `.` on the keyboard and keep it down, let go of ON, and let go of `.`. The same again switches back. This is the real machine's ON `.`, and like the real one it remembers the setting. To light every segment and annunciator, as the self-test does, do the same with `*` (Shift with 8, or the keypad's) in place of `.`; any key clears it.
 
+![The SN-16C showing its self-test display, with every segment and annunciator lit](Screenshots/self-test.png)
+
 ## Checked against the real firmware
 
 SN-16C's behaviour is compared with HP's original microcode, run on a processor
