@@ -95,6 +95,15 @@ program, the end of program memory, pending subroutine returns, the long forms s
 STO f I, and BSP after a half-keyed function, were compared with the simulated firmware
 only. All 5,336 are replayed on every test run, with no need for the firmware.
 
+Every worked example in the *HP-16C Computer Scientist Owner's Handbook* is a test as
+well (`SN16CTests/OwnersHandbookTests.swift`), kept in the handbook's order: Parts I
+and II, the error conditions in Appendix A and the two format-conversion programs in
+Appendix D, pages 11 to 119. Each was keyed into the simulated firmware too. SN-16C
+gives the displays the handbook prints, with one exception: page 45 prints
+`11111111 b` where the firmware, and SN-16C, show `11111111 .b`, because flag 3 is
+set at that point, so leading zeros are shown and the number runs off the left of the
+display.
+
 A key pressed while a program runs was compared separately, at 30 moments in each of
 eight programs, with eleven things done next at each: resuming, stepping, GTO, GSB and
 stopping a second time. All 2,611 cases that the simulated firmware finished agree,
