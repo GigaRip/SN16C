@@ -114,9 +114,18 @@ extension Calculator {
 
     mutating func programPress(_ key: Key) -> Bool {
         if key == .shiftF || key == .shiftG {
-            entryKeys = [key]
+            // STO f I is the long form of STO I, so f leaves STO, RCL, GSB and GTO waiting.
+            let waiting: [Key] = [.sto, .rcl, .gsb, .gto]
+            let carries = key == .shiftF && entryKeys.count == 1 && waiting.contains(entryKeys[0])
+            entryKeys = carries ? [entryKeys[0], key] : [key]
             prefix = key == .shiftF ? .f : .g
             return true
+        }
+        if entryKeys.count == 2, entryKeys[1] == .shiftF {
+            // After f, only I completes the function, or (i) after STO and RCL.
+            let first = entryKeys[0]
+            let longForm = key == .sst || (key == .rs && (first == .sto || first == .rcl))
+            entryKeys = longForm ? [first] : [.shiftF]
         }
         entryKeys.append(key)
         prefix = .none

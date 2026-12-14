@@ -1,0 +1,171 @@
+# What the HP-16C's own firmware shows, key by key, for misc sequences.
+# Recorded from the original microcode running on a processor simulator.
+# Each sequence starts from a freshly reset calculator and takes two lines: the
+# keys, then one tab-separated entry per key. An entry is display|annunciators,
+# with |held display|held annunciators|kind added where the display differs while
+# the key is down. The display is its eleven positions, with . and , after the
+# position they belong to. Annunciators: f, g, G (out of range), C (carry), P (PRGM).
+# A line starting with ! marks the next sequence as one SN-16C knowingly differs on.
+# Regenerate with: export.py misc <file of sequences> <file>
+hex d5 d5 sto bsp
+        0 h|	        5 h|	       55 h|	       55 h|	        0 h|
+hex d5 d5 sto bsp d1
+        0 h|	        5 h|	       55 h|	       55 h|	        0 h|	        1 h|
+hex d5 d5 sto gsb bsp
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	        0 h|
+hex d5 d5 sto gsb bsp d1
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	        0 h|	        1 h|
+hex d5 d5 gsb bsp
+        0 h|	        5 h|	       55 h|	       55 h|	        0 h|
+hex d5 d5 gsb bsp d1
+        0 h|	        5 h|	       55 h|	       55 h|	        0 h|	        1 h|
+hex d5 d5 sto gsb d1
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	  Error 4  |
+hex d5 d5 sto gto bsp
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	        0 h|
+hex d5 d5 sto enter
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|
+hex d5 d5 sto enter d1
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	        1 h|
+hex d5 d5 rcl gsb bsp
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	        0 h|
+hex d5 d5 sto shiftF bsp bsp
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|f	       55 h|	        5 h|
+hex d5 d5 gto bsp
+        0 h|	        5 h|	       55 h|	       55 h|	        0 h|
+hex d5 d5 sto hex d1
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	        1 h|
+hex d5 d5 sto add d1
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	        1 h|
+hex d5 d5 rcl bsp d1
+        0 h|	        5 h|	       55 h|	       55 h|	        0 h|	        1 h|
+hex d5 d5 gsb sto d1
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	       55 h|
+hex d7 sto sst d1 d0 sto shiftF sst rcl sst
+        0 h|	        7 h|	        7 h|	        7 h|	        1 h|	       10 h|	       10 h|	       10 h|f	       10 h|	       10 h|	       10 h|
+hex d7 sto sst d1 d0 rcl shiftF sst
+        0 h|	        7 h|	        7 h|	        7 h|	        1 h|	       10 h|	       10 h|	       10 h|f	        7 h|
+hex d2 sto sst d5 sto shiftF rs rcl d2
+        0 h|	        2 h|	        2 h|	        2 h|	        5 h|	        5 h|	        5 h|f	        5 h|	        5 h|	        5 h|
+hex d2 sto sst d5 sto d2 d9 rcl shiftF rs
+        0 h|	        2 h|	        2 h|	        2 h|	        5 h|	        5 h|	        5 h|	        9 h|	        9 h|	        9 h|f	        5 h|
+hex d7 sto sst d1 d0 sto shiftG sst
+        0 h|	        7 h|	        7 h|	        7 h|	        1 h|	       10 h|	       10 h|	       10 h|g	       10 h|| 000-      |P|display
+hex d7 sto sst d1 d0 sto shiftF d5 enter
+        0 h|	        7 h|	        7 h|	        7 h|	        1 h|	       10 h|	       10 h|	       10 h|f	  Error 2  |	       10 h|
+hex d7 sto sst d1 d0 sto shiftF dec
+        0 h|	        7 h|	        7 h|	        7 h|	        1 h|	       10 h|	       10 h|	       10 h|f	       10 h||       16 d||display
+hex d7 sto sst d1 d0 sto shiftF shiftF sst rcl sst
+        0 h|	        7 h|	        7 h|	        7 h|	        1 h|	       10 h|	       10 h|	       10 h|f	       10 h|f	        7 h|	        7 h|	        7 h|
+hex d7 sto sst d1 d0 sto shiftF shiftG sst
+        0 h|	        7 h|	        7 h|	        7 h|	        1 h|	       10 h|	       10 h|	       10 h|f	       10 h|g	       10 h|| 000-      |P|display
+hex d7 sto sst d1 d0 sto shiftG shiftF sst rcl sst
+        0 h|	        7 h|	        7 h|	        7 h|	        1 h|	       10 h|	       10 h|	       10 h|g	       10 h|f	        7 h|	        7 h|	        7 h|
+hex d7 sto sst d1 d0 sto dot shiftF sst rcl sst
+        0 h|	        7 h|	        7 h|	        7 h|	        1 h|	       10 h|	       10 h|	       10 h|	       10 h|f	        7 h|	        7 h|	        7 h|
+hex d7 sto sst d1 d0 shiftF sst
+        0 h|	        7 h|	        7 h|	        7 h|	        1 h|	       10 h|	       10 h|f	        7 h|
+hex d5 d5 sto bsp d1 add
+        0 h|	        5 h|	       55 h|	       55 h|	        0 h|	        1 h|	        1 h|
+hex d5 d5 enter d3 sto bsp d1 add
+        0 h|	        5 h|	       55 h|	       55 h|	        3 h|	        3 h|	        0 h|	        1 h|	       56 h|
+hex d5 d5 sto dot bsp d1
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	        0 h|	        1 h|
+hex d5 d5 shiftF enter bsp d1
+        0 h|	        5 h|	       55 h|	       55 h|f	       55 h|	        0 h|	        1 h|
+hex d5 d5 shiftG d4 bsp d1
+        0 h|	        5 h|	       55 h|	       55 h|g	       55 h|	        0 h|	        1 h|
+hex d5 d5 shiftF rcl bsp d1
+        0 h|	        5 h|	       55 h|	       55 h|f	       55 h|	        0 h|	        1 h|
+hex d5 d5 shiftG gto bsp d1
+        0 h|	        5 h|	       55 h|	       55 h|g	       55 h|	        0 h|	        1 h|
+hex d5 d5 gto dot bsp d1
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	        0 h|	        1 h|
+hex d5 d5 sto shiftF bsp d1
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|f	       55 h|	      551 h|
+hex d5 d5 sto shiftF bsp bsp d1
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|f	       55 h|	        5 h|	       51 h|
+hex d5 d5 sto sto bsp
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	        0 h|
+hex d5 d5 sto chs d1
+        0 h|	        5 h|	       55 h|	       55 h|	     FFAb h|	        1 h|
+hex d5 d5 sto swap d1
+        0 h|	        5 h|	       55 h|	       55 h|	        0 h|	        1 h|
+hex d5 d5 enter d3 sto swap
+        0 h|	        5 h|	       55 h|	       55 h|	        3 h|	        3 h|	       55 h|
+shiftF rcl d2 d5 d5 sto bsp d1
+        0 h|f	        0 h|	 0.00       |	 5         |	 55        |	 55        |	 0.00       |	 1         |
+shiftF rcl d2 d5 d5 gsb bsp d1
+        0 h|f	        0 h|	 0.00       |	 5         |	 55        |	 55        |	 0.00       |	 1         |
+hex d5 d5 gsb shiftF sst
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|f	  Error 4  |
+hex d5 d5 gto shiftF sst
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|f	  Error 4  |
+hex d5 d5 shiftG d5 bsp d1
+        0 h|	        5 h|	       55 h|	       55 h|g	       55 h|	        0 h|	        1 h|
+hex d5 d5 shiftG d6 bsp d1
+        0 h|	        5 h|	       55 h|	       55 h|g	       55 h|	        0 h|	        1 h|
+shiftG rs sto shiftF sst
+        0 h|g	 000-      |P	 000-      |P	 000-      |fP	 001- 44 32|P
+shiftG rs rcl shiftF sst
+        0 h|g	 000-      |P	 000-      |P	 000-      |fP	 001- 45 32|P
+shiftG rs sto shiftF rs
+        0 h|g	 000-      |P	 000-      |P	 000-      |fP	 001- 44 31|P
+shiftG rs rcl shiftF rs
+        0 h|g	 000-      |P	 000-      |P	 000-      |fP	 001- 45 31|P
+shiftG rs gto shiftF sst
+        0 h|g	 000-      |P	 000-      |P	 000-      |fP	 001- 22 32|P
+shiftG rs gsb shiftF sst
+        0 h|g	 000-      |P	 000-      |P	 000-      |fP	 001- 21 32|P
+shiftG rs sto shiftF d5
+        0 h|g	 000-      |P	 000-      |P	 000-      |fP	 001-  42 5|P
+shiftG rs sto shiftF shiftF sst
+        0 h|g	 000-      |P	 000-      |P	 000-      |fP	 000-      |fP	 001- 45 32|P
+shiftG rs sto shiftG shiftF sst
+        0 h|g	 000-      |P	 000-      |P	 000-      |gP	 000-      |fP	 001- 45 32|P
+shiftG rs sto dot shiftF sst
+        0 h|g	 000-      |P	 000-      |P	 000-      |P	 000-      |fP	 001- 45 32|P
+shiftG rs gsb shiftF rs
+        0 h|g	 000-      |P	 000-      |P	 000-      |fP	 001- 45 31|P
+shiftG rs sto bsp
+        0 h|g	 000-      |P	 000-      |P	 000-      |P
+shiftG rs d1 sto bsp
+        0 h|g	 000-      |P	 001-     1|P	 001-     1|P	 000-      |P
+hex d5 d5 gsb shiftF rs
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|f	        0 h|
+hex d5 d5 gto shiftF rs
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|f	        0 h|
+hex d5 d5 sto sto d1 add
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	       55 h|	       55 h|
+hex d5 d5 gsb sto d1 add
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	       55 h|	       55 h|
+hex d5 d5 sto hex d1 add
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	        1 h|	       56 h|
+hex d5 d5 sto shiftF dec d1 add
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|f	       55 h||       85 d||display	        1 h|	       56 h|
+shiftF rcl d2 d5 sto chs d1 add
+        0 h|f	        0 h|	 0.00       |	 5         |	 5         |	-5         |	-51        |	-51.00      |
+shiftF rcl d2 d5 sto shiftF chs d1
+        0 h|f	        0 h|	 0.00       |	 5         |	 5         |	 5         |f	 5       00|	 5       01|
+shiftF rcl d2 d5 gto dot dot d1 add
+        0 h|f	        0 h|	 0.00       |	 5         |	 5         |	 5         |	 5.         |	 5.1        |	 5.10       |
+hex d5 d5 shiftF enter enter d1 add
+        0 h|	        5 h|	       55 h|	       55 h|f	       55 h|	       55 h|	        1 h|	       56 h|
+hex d5 d5 shiftG d4 add
+        0 h|	        5 h|	       55 h|	       55 h|g	       55 h|	       55 h|
+hex d5 d5 enter d3 shiftF rcl bsp d1 add
+        0 h|	        5 h|	       55 h|	       55 h|	        3 h|	        3 h|f	        3 h|	        0 h|	        1 h|	       56 h|
+hex d1 d0 sto sst d5 d5 sto rs bsp rcl dot d0
+        0 h|	        1 h|	       10 h|	       10 h|	       10 h|	        5 h|	       55 h|	       55 h|	       55 h|	        0 h|	        0 h|	        0 h|	       55 h|
+hex d1 d0 sto sst d5 d5 sto rs bsp rcl rs
+        0 h|	        1 h|	       10 h|	       10 h|	       10 h|	        5 h|	       55 h|	       55 h|	       55 h|	        0 h|	        0 h|	       55 h|
+hex d5 d5 sto dot d0 bsp rcl dot d0
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	       55 h|	        0 h|	        0 h|	        0 h|	       55 h|
+hex d1 d0 sto sst d5 d5 sto rs bsp rcl dot d1
+        0 h|	        1 h|	       10 h|	       10 h|	       10 h|	        5 h|	       55 h|	       55 h|	       55 h|	        0 h|	        0 h|	        0 h|	        0 h|
+hex d5 d5 sto dot d0 d1 d0 sto sst bsp rcl rs
+        0 h|	        5 h|	       55 h|	       55 h|	       55 h|	       55 h|	        1 h|	       10 h|	       10 h|	       10 h|	        0 h|	        0 h|	       55 h|
+hex d1 d1 sto sst d5 d5 sto rs bsp rcl dot d1
+        0 h|	        1 h|	       11 h|	       11 h|	       11 h|	        5 h|	       55 h|	       55 h|	       55 h|	        0 h|	        0 h|	        0 h|	       55 h|
+hex d1 f sto sst d5 d5 sto rs bsp rcl dot f
+        0 h|	        1 h|	       1F h|	       1F h|	       1F h|	        5 h|	       55 h|	       55 h|	       55 h|	        0 h|	        0 h|	        0 h|	       55 h|

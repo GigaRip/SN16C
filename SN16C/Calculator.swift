@@ -394,12 +394,17 @@ struct Calculator: Codable, Equatable {
         return programMode ? programPress(key) : keyboard(key)
     }
 
+    /// The functions that can be followed by I, with or without f before it.
+    static let takesIndex: Set<Pending> = [.sto, .rcl, .gsb, .gto]
+
     /// Run-mode handling of one key, also used to execute ordinary program instructions.
     @discardableResult
     mutating func keyboard(_ key: Key) -> Bool {
         if key == .shiftF || key == .shiftG {
+            // STO f I is the long form of STO I, so f leaves STO, RCL, GSB and GTO waiting.
+            let carries = key == .shiftF && prefix == .none && Self.takesIndex.contains(pending)
             prefix = key == .shiftF ? .f : .g
-            pending = .none
+            if !carries { pending = .none }
             return true
         }
 
@@ -409,11 +414,16 @@ struct Calculator: Codable, Equatable {
         pending = .none
 
         do {
-            if shift == .none, pend != .none, try resolve(pend, key) {
+            // After f, only I completes the function, or (i) after STO and RCL.
+            let longForm = shift == .f && (key == .sst || (key == .rs && (pend == .sto || pend == .rcl)))
+            if shift == .none || longForm, pend != .none, try resolve(pend, key) {
                 // Digit entry ends when the function is complete, not part-way through its keys.
                 if pending == .none { entering = false }
                 return true
             }
+            // BSP abandons a function part-way through its keys and clears the display,
+            // even while a number is being keyed in.
+            if shift == .none, pend != .none, key == .bsp { entering = false }
             switch shift {
             case .none: return try plain(key)
             case .f:

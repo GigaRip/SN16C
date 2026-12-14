@@ -90,10 +90,10 @@ the display is compared position for position after every key: 54,600 sequences,
 
 The two agree on all but the cases listed below. Of these sequences, 3,204 are
 recorded in `SN16CTests/Fixtures`, along with 1,551 more written by hand to cover
-behaviour that was checked on a real HP-16C. A further 500, on stepping through a
-program, the end of program memory and pending subroutine returns, were compared with
-the simulated firmware only. All 5,255 are replayed on every test run, with no need
-for the firmware.
+behaviour that was checked on a real HP-16C. A further 581, on stepping through a
+program, the end of program memory, pending subroutine returns, the long forms such as
+STO f I, and BSP after a half-keyed function, were compared with the simulated firmware
+only. All 5,336 are replayed on every test run, with no need for the firmware.
 
 A key pressed while a program runs was compared separately, at 30 moments in each of
 eight programs, with eleven things done next at each: resuming, stepping, GTO, GSB and
