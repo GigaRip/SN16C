@@ -1037,4 +1037,316 @@ import Testing
             ("RCL SST", "5 h"),
         ])
     }
+
+    /// Page 96: any one key clears an error display and brings back what was there, and is
+    /// not otherwise acted on.
+    @Test func errorDisplayIsClearedByAnyKey() {
+        check([
+            ("DEC 5 ENTER 0 /", "Error 0"),
+            ("7", "0 d"),
+            ("7", "7 d"),
+        ])
+    }
+
+    /// Page 96, Error 0: ÷, RMD, DBL÷ and DBLR with a divisor of zero, DBL÷ with a quotient
+    /// too large for one word, √x of a negative number and 1/x of zero.
+    @Test func errorZero() {
+        check([
+            ("DEC 5 ENTER 0 /", "Error 0"),
+        ])
+        check([
+            ("DEC 5 ENTER 0 f 9", "Error 0"),
+        ])
+        check([
+            ("DEC 1 ENTER 1 ENTER 0 g /", "Error 0"),
+        ])
+        check([
+            ("HEX 0 ENTER 1 ENTER 1 g /", "Error 0"),
+        ])
+        check([
+            ("DEC 1 ENTER 1 ENTER 0 g 9", "Error 0"),
+        ])
+        check([
+            ("DEC 1 CHS g OCT", "Error 0"),
+        ])
+        check([
+            ("f RCL 20 g BIN", "Error 0"),
+        ])
+    }
+
+    /// Page 96, Error 1: a flag number above 5, a window number above 7, and FLOAT and GTO .
+    /// with a digit above 9.
+    @Test func errorOne() {
+        check([
+            ("g 46", "Error 1"),
+        ])
+        check([
+            ("g 56", "Error 1"),
+        ])
+        check([
+            ("g 66", "Error 1"),
+        ])
+        check([
+            ("f ENTER 8", "Error 1"),
+        ])
+        check([
+            ("f RCL A", "Error 1"),
+        ])
+        check([
+            ("GTO .A", "Error 1"),
+        ])
+    }
+
+    /// Page 97, Error 2: a bit count or bit number too large for the word size, and a word
+    /// size above 64.
+    @Test func errorTwo() {
+        check([
+            ("DEC 17 f 7", "Error 2"),
+        ])
+        check([
+            ("DEC 17 f 8", "Error 2"),
+        ])
+        check([
+            ("DEC 1 ENTER 17 f E", "Error 2"),
+        ])
+        check([
+            ("DEC 1 ENTER 17 f F", "Error 2"),
+        ])
+        check([
+            ("DEC 1 ENTER 18 g E", "Error 2"),
+        ])
+        check([
+            ("DEC 1 ENTER 18 g F", "Error 2"),
+        ])
+        check([
+            ("DEC 1 ENTER 16 f 4", "Error 2"),
+        ])
+        check([
+            ("DEC 1 ENTER 16 f 5", "Error 2"),
+        ])
+        check([
+            ("DEC 1 ENTER 16 f 6", "Error 2"),
+        ])
+        check([
+            ("DEC 65 f STO", "Error 2"),
+        ])
+    }
+
+    /// Page 97, Error 3: a storage register that does not exist.
+    @Test func errorThree() {
+        check([
+            ("DEC 999 STO SST RCL R/S", "Error 3"),
+        ])
+        check([
+            ("DEC 999 STO SST 1 STO R/S", "Error 3"),
+        ])
+    }
+
+    /// Page 97, Error 4: a label or a line number that does not exist.
+    @Test func errorFour() {
+        check([
+            ("GTO 7", "Error 4"),
+        ])
+        check([
+            ("GSB 7", "Error 4"),
+        ])
+        check([
+            ("GTO .005", "Error 4"),
+        ])
+    }
+
+    /// Page 97, Error 6: in Floating Point mode, recalling a register, or using DSZ or ISZ
+    /// on an Index register, whose contents are not a floating-point number.
+    @Test func errorSix() {
+        check([
+            ("HEX 38 f STO FFFFFFFFFFFFFF STO 1 f RCL 2 RCL 1", "Error 6"),
+        ])
+        check([
+            ("HEX 38 f STO FFFFFFFFFFFFFF STO SST f RCL 2 RCL SST", "Error 6"),
+        ])
+        check([
+            ("HEX 38 f STO FFFFFFFFFFFFFF STO SST f RCL 2 g HEX", "Error 6"),
+        ])
+        check([
+            ("HEX 38 f STO FFFFFFFFFFFFFF STO SST f RCL 2 g DEC", "Error 6"),
+        ])
+    }
+
+    /// Pages 116 and 117, Appendix D: the program that converts an IEEE single-precision
+    /// number to the calculator's floating-point format, and its four examples.
+    @Test func ieeeToCalculatorFormat() {
+        check([
+            ("f 2 HEX 20 f STO", nil),
+            ("g R/S", "000- [P]"),
+            ("g GTO B", "001-43,22, b"),
+            ("HEX", "002- 23"),
+            ("f 2", "003- 42 2"),
+            ("2", "004- 2"),
+            ("0", "005- 0"),
+            ("f STO", "006- 42 44"),
+            ("f A", "007- 42 A"),
+            ("ENTER", "008- 36"),
+            ("ENTER", "009- 36"),
+            ("g +", "010- 43 40"),
+            ("GTO 2", "011- 22 2"),
+            ("1", "012- 1"),
+            ("8", "013- 8"),
+            ("f 8", "014- 42 8"),
+            ("f *", "015- 42 20"),
+            ("f /", "016- 42 10"),
+            ("g ENTER", "017- 43 36"),
+            ("x<>y", "018- 34"),
+            ("8", "019- 8"),
+            ("f 7", "020- 42 7"),
+            ("g CHS", "021- 43 49"),
+            ("GTO 4", "022- 22 4"),
+            ("Rdn", "023- 33"),
+            ("g +", "024- 43 40"),
+            ("GTO 3", "025- 22 3"),
+            ("x<>y", "026- 34"),
+            ("1", "027- 1"),
+            ("8", "028- 8"),
+            ("f 4", "029- 42 4"),
+            ("g GTO 1", "030-43,22, 1"),
+            ("g 64", "031-43, 6, 4"),
+            ("CHS", "032- 49"),
+            ("x<>y", "033- 34"),
+            ("8", "034- 8"),
+            ("f E", "035- 42 E"),
+            ("9", "036- 9"),
+            ("7", "037- 7"),
+            ("-", "038- 30"),
+            ("g 54", "039-43, 5, 4"),
+            ("g GTO 2", "040-43,22, 2"),
+            ("f RCL .", "041-42,45,48"),
+            ("g GSB", "042- 43 21"),
+            ("g GTO 3", "043-43,22, 3"),
+            ("1", "044- 1"),
+            ("8", "045- 8"),
+            ("f 4", "046- 42 4"),
+            ("x<>y", "047- 34"),
+            ("GTO 1", "048- 22 1"),
+            ("g GTO 4", "049-43,22, 4"),
+            ("Rdn", "050- 33"),
+            ("g BSP", "051- 43 35"),
+            ("g 0", "052- 43 0"),
+            ("GTO 5", "053- 22 5"),
+            ("1", "054- 1"),
+            ("4", "055- 4"),
+            ("5", "056- 5"),
+            ("ENTER", "057- 36"),
+            ("g GTO 5", "058-43,22, 5"),
+            ("x<>y", "059- 34"),
+            ("g 64", "060-43, 6, 4"),
+            ("CHS", "061- 49"),
+            ("g B", "062- 43 b"),
+            ("x<>y", "063- 34"),
+            ("g 44", "064-43, 4, 4"),
+            ("GTO 2", "065- 22 2"),
+            ("g R/S", nil),
+            ("HEX 80000000", "80000000 h"),
+            ("GSB B", "0.000000 00 [C]"),
+            ("HEX 7F800000", nil),
+            ("GSB B", "9.999999 99 [GC]"),
+            ("HEX 00800000", nil),
+            ("GSB B", "1.175494-38"),
+            ("HEX 3F800001", nil),
+            ("GSB B", "1.000000 00"),
+            ("f BSP", "held 1000000119"),
+        ])
+    }
+
+    /// Pages 118 and 119, Appendix D: the program that converts the calculator's
+    /// floating-point format to an IEEE single-precision number, and its three examples.
+    @Test func calculatorToIeeeFormat() {
+        check([
+            ("f 2 HEX 20 f STO", nil),
+            ("g R/S", "000- [P]"),
+            ("g GTO A", "001-43,22, A"),
+            ("f 2", "002- 42 2"),
+            ("HEX", "003- 23"),
+            ("g 54", "004-43, 5, 4"),
+            ("g 55", "005-43, 5, 5"),
+            ("g CHS", "006- 43 49"),
+            ("g GSB", "007- 43 21"),
+            ("9", "008- 9"),
+            ("D", "009- d"),
+            ("+", "010- 40"),
+            ("x<>y", "011- 34"),
+            ("g 50", "012-43, 5, 0"),
+            ("g 2", "013- 43 2"),
+            ("g 40", "014-43, 4, 0"),
+            ("g 8", "015- 43 8"),
+            ("x<>y", "016- 34"),
+            ("g 2", "017- 43 2"),
+            ("GTO 9", "018- 22 9"),
+            ("1", "019- 1"),
+            ("+", "020- 40"),
+            ("g GTO 6", "021-43,22, 6"),
+            ("STO SST", "022- 44 32"),
+            ("Rdn", "023- 33"),
+            ("2", "024- 2"),
+            ("0", "025- 0"),
+            ("f STO", "026- 42 44"),
+            ("8", "027- 8"),
+            ("0", "028- 0"),
+            ("+", "029- 40"),
+            ("1", "030- 1"),
+            ("8", "031- 8"),
+            ("f 7", "032- 42 7"),
+            ("f *", "033- 42 20"),
+            ("g 64", "034-43, 6, 4"),
+            ("g DEC", "035- 43 24"),
+            ("f A", "036- 42 A"),
+            ("RCL SST", "037- 45 32"),
+            ("F", "038- F"),
+            ("F", "039- F"),
+            ("g 3", "040- 43 3"),
+            ("GTO 7", "041- 22 7"),
+            ("x<>y", "042- 34"),
+            ("Rdn", "043- 33"),
+            ("Rdn", "044- 33"),
+            ("g BSP", "045- 43 35"),
+            ("g Rdn", "046- 43 33"),
+            ("g Rdn", "047- 43 33"),
+            ("g 45", "048-43, 4, 5"),
+            ("g GTO 7", "049-43,22, 7"),
+            ("Rdn", "050- 33"),
+            ("f +", "051- 42 40"),
+            ("g 60", "052-43, 6, 0"),
+            ("GSB 8", "053- 21 8"),
+            ("9", "054- 9"),
+            ("f F", "055- 42 F"),
+            ("g 54", "056-43, 5, 4"),
+            ("g GSB", "057- 43 21"),
+            ("g GTO 8", "058-43,22, 8"),
+            ("8", "059- 8"),
+            ("f 4", "060- 42 4"),
+            ("g GSB", "061- 43 21"),
+            ("g GTO 9", "062-43,22, 9"),
+            ("g 8", "063- 43 8"),
+            ("3", "064- 3"),
+            ("0", "065- 0"),
+            ("g 1", "066- 43 1"),
+            ("x<>y", "067- 34"),
+            ("Rdn", "068- 33"),
+            ("0", "069- 0"),
+            ("x<>y", "070- 34"),
+            ("f 4", "071- 42 4"),
+            ("/", "072- 10"),
+            ("0", "073- 0"),
+            ("GTO 6", "074- 22 6"),
+            ("g R/S", nil),
+            ("f RCL .", nil),
+            ("8 f CHS 72", "8 72"),
+            ("GSB A", "7F800000 h [G]"),
+            ("f RCL .", nil),
+            ("1.404 f CHS", "1.404 00"),
+            ("45 CHS", "1.404 -45"),
+            ("GSB A", "1 h"),
+            ("f RCL .", nil),
+            ("3.141592654", "3.141592654"),
+            ("GSB A", "40490Fdb h"),
+        ])
+    }
 }
