@@ -319,6 +319,8 @@ struct Calculator: Codable, Equatable {
             // From a line, a stepped number line carries on the number being keyed in.
             leaveEndOfMemory()
             step()
+            // SST takes one line and stops, and a PSE that was stepped is over with it.
+            pausing = false
             // Past the last line is the end of memory, which is line 000.
             if pc > program.count { pc = 0 }
         case .run:

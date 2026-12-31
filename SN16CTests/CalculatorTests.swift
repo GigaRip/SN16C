@@ -986,6 +986,16 @@ struct SteppingAndEndOfMemoryTests {
         #expect(calc.returnStack.isEmpty)
     }
 
+    @Test func aSteppedPauseIsOverWithTheStep() {
+        var calc = Calculator()
+        // 001 PSE, 002 1, 003 +. Stepping the pause leaves the program stopped on line 002.
+        press(.shiftG, .rs, .shiftG, .swap, .d1, .add, .shiftG, .rs, .shiftF, .rollDown, on: &calc)
+        press(.d5, .sst, on: &calc)
+        #expect(calc.lcd.text == "5 h")
+        #expect(calc.pc == 2)
+        #expect(!calc.pausing)
+    }
+
     @Test func aDigitKeyedAfterTheLastSteppedLineCarriesTheNumberOn() {
         var calc = Calculator()
         subroutineProgram(.d7, .d8, into: &calc)
