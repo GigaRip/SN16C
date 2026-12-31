@@ -1073,6 +1073,197 @@ struct SteppingAndEndOfMemoryTests {
     }
 }
 
+/// Tests keyed by hand, half-keyed functions, calls that fail and scrolled displays
+/// around a program, as the HP-16C's firmware has them.
+struct SkipsPrefixesAndWindowsTests {
+    /// Presses the keys, running any program one of them starts to its end.
+    private func press(_ keys: Key..., on calc: inout Calculator) {
+        for key in keys {
+            calc.press(key)
+            calc.run()
+        }
+    }
+
+    /// 001 1, 002 2, 003 3, keyed in from an empty memory, with the program left at line 001.
+    private func threeLines(into calc: inout Calculator) {
+        press(.shiftG, .rs, .d1, .d2, .d3, .shiftG, .rs, .gto, .dot, .d0, .d0, .d1, on: &calc)
+    }
+
+    @Test func aTestThatFailsAtTheKeyboardSkipsALine() {
+        var calc = Calculator()
+        threeLines(into: &calc)
+        // x is 0, so x≠0 fails and line 001 is passed over.
+        press(.shiftG, .dot, on: &calc)
+        #expect(calc.pc == 2)
+        // x=0 holds, and the program stays where it is.
+        press(.shiftG, .add, on: &calc)
+        #expect(calc.pc == 2)
+    }
+
+    @Test func countersFlagsAndBitsTestedAtTheKeyboardSkipToo() {
+        var calc = Calculator()
+        threeLines(into: &calc)
+        // Flag 0 is clear.
+        press(.shiftG, .d6, .d0, on: &calc)
+        #expect(calc.pc == 2)
+        // ISZ takes I from 0 to 1, and DSZ takes it back to 0, which skips.
+        press(.shiftG, .dec, on: &calc)
+        #expect(calc.pc == 2)
+        press(.shiftG, .hex, on: &calc)
+        #expect(calc.pc == 3)
+        // Bit 0 of 0 is clear. From the last line the skip goes to line 000.
+        press(.d0, .enter, .d0, .shiftF, .d6, on: &calc)
+        #expect(calc.pc == 0)
+        // And from line 000 it goes to line 001.
+        press(.shiftG, .d6, .d0, on: &calc)
+        #expect(calc.pc == 1)
+    }
+
+    @Test func aFailedTestOnTheLastLineCarriesOnFromLineOne() {
+        var calc = Calculator()
+        // 001 R/S, 002 LBL A, 003 1, 004 x=0.
+        press(.shiftG, .rs, .rs, .shiftG, .gto, .a, .d1, .shiftG, .add, .shiftG, .rs, on: &calc)
+        press(.gsb, .a, on: &calc)
+        // The test fails on the last line, and the program runs on into line 001's R/S.
+        #expect(calc.lcd.text == "1 h")
+        #expect(calc.pc == 2)
+        #expect(!calc.running)
+    }
+
+    @Test func aReturnToLineZeroIsTakenAsTheKeyGoesDown() {
+        var calc = Calculator()
+        // 001 1, 002 +, 003 LBL 4, 004 R/S, 005 GSB 4: the call is on the last line.
+        press(.shiftG, .rs, .d1, .add, .shiftG, .gto, .d4, .rs, .gsb, .d4, .shiftG, .rs, on: &calc)
+        press(.d0, .gsb, .d4, .sst, .sst, .sst, on: &calc)
+        #expect(calc.pc == 5)
+        #expect(calc.returnStack == [6])
+        // Flag 0 is clear, so F? 0 skips the last line and leaves the program at line 000.
+        press(.shiftG, .d6, .d0, on: &calc)
+        #expect(calc.pc == 0)
+        calc.keyDown(.sst)
+        #expect(calc.lcd.text == "000-")
+        #expect(calc.returnStack.isEmpty)
+        calc.keyUp()
+        // Passing line 000 was the whole of the step.
+        #expect(calc.pc == 1)
+        #expect(calc.lcd.text == "0 h")
+    }
+
+    @Test func aCallOneTooDeepEnablesStackLift() {
+        var calc = Calculator()
+        // 001 LBL 5, 002 CLx, 003 GSB 5, 004 RTN: CLx disables stack lift before each call.
+        press(.shiftG, .rs, .shiftG, .gto, .d5, .shiftG, .bsp, .gsb, .d5, .shiftG, .gsb, .shiftG, .rs, on: &calc)
+        press(.d9, .enter, .gsb, .d5, on: &calc)
+        #expect(calc.error == 5)
+        // The key that clears the error does nothing else, and the 6 then lifts the stack.
+        press(.bsp, .d6, on: &calc)
+        #expect(calc.x == 6)
+        #expect(calc.y == 0)
+        #expect(calc.z == 9)
+    }
+
+    @Test func aMissingLabelLeavesStackLiftAsItWas() {
+        var calc = Calculator()
+        // 001 LBL 5, 002 3, 003 ENTER, 004 GSB E, 005 RTN: there is no label E.
+        press(.shiftG, .rs, .shiftG, .gto, .d5, .d3, .enter, .gsb, .e, .shiftG, .gsb, .shiftG, .rs, on: &calc)
+        press(.d7, .gsb, .d5, on: &calc)
+        #expect(calc.error == 4)
+        // ENTER left stack lift disabled, so the 6 replaces the 3 in X.
+        press(.bsp, .d6, on: &calc)
+        #expect(calc.x == 6)
+        #expect(calc.y == 3)
+        #expect(calc.z == 7)
+    }
+
+    @Test func fAfterAHalfKeyedFunctionStillChecksItsDigit() {
+        var calc = Calculator()
+        // SF takes a flag from 0 to 5. With f keyed after it, 7 is still too large.
+        press(.d5, .enter, .d3, .shiftG, .d4, .shiftF, .d7, on: &calc)
+        #expect(calc.error == 1)
+        press(.bsp, on: &calc)
+        #expect(calc.lcd.text == "3 h")
+
+        // A digit SF would have taken runs as its f function: SB sets bit 3 of the 5.
+        press(.shiftG, .d4, .shiftF, .d4, on: &calc)
+        #expect(calc.lcd.text == "d h")
+        #expect(calc.flags == [false, false, false, false, false, false])
+
+        // GTO . takes decimal digits, and WINDOW takes 0 to 7.
+        press(.gto, .dot, .shiftF, .a, on: &calc)
+        #expect(calc.error == 1)
+        press(.bsp, .shiftF, .enter, .shiftF, .d8, on: &calc)
+        #expect(calc.error == 1)
+    }
+
+    @Test func fAfterAHalfKeyedFunctionChecksItsDigitInProgramModeToo() {
+        var calc = Calculator()
+        press(.shiftG, .rs, .shiftG, .d4, .shiftF, .d7, on: &calc)
+        #expect(calc.error == 1)
+        #expect(calc.program.isEmpty)
+        // The key that clears the error does nothing else, and f 4 then goes in as SB.
+        press(.bsp, .shiftG, .d4, .shiftF, .d4, on: &calc)
+        #expect(calc.lcd.text == "001-  42 4")
+    }
+
+    @Test func labelsBranchesAndTestsLeaveAScrolledDisplayAlone() {
+        var calc = Calculator()
+        // 001 LBL 1, 002 x=0, 003 STO 1, 004 GTO 2, 005 1, 006 LBL 2, 007 RTN.
+        press(.shiftG, .rs, .shiftG, .gto, .d1, .shiftG, .add, .sto, .d1, .gto, .d2, .d1, on: &calc)
+        press(.shiftG, .gto, .d2, .shiftG, .gsb, .shiftG, .rs, on: &calc)
+        press(.bin, .d1, .d0, .d1, .d1, .d0, .d1, .d1, .d1, .d0, .d0, .d1, .gto, .d1, .shiftF, .enter, .d1, on: &calc)
+        #expect(calc.lcd.text == "101 b.")
+        // Stepping the label and running the rest leave the window where it is.
+        press(.sst, on: &calc)
+        #expect(calc.lcd.text == "101 b.")
+        press(.rs, on: &calc)
+        #expect(calc.lcd.text == "101 b.")
+        #expect(calc.pc == 0)
+    }
+
+    @Test func anErrorInAProgramScrollsTheDisplayBack() {
+        var calc = Calculator()
+        // 001 ÷, run with zero in X.
+        press(.shiftG, .rs, .divide, .shiftG, .rs, on: &calc)
+        press(.bin, .d1, .enter, .d0, .shiftF, .enter, .d1, on: &calc)
+        #expect(calc.windowOffset != 0)
+        press(.rs, on: &calc)
+        #expect(calc.error == 0)
+        #expect(calc.windowOffset == 0)
+    }
+
+    @Test func inFloatingPointModeDSZAndISZTestTheIntegerPart() {
+        var calc = Calculator()
+        threeLines(into: &calc)
+        // I is 1.6. DSZ leaves 0.6, whose integer part is zero, so a line is skipped.
+        press(.shiftF, .rcl, .d2, .d1, .dot, .d6, .sto, .sst, .shiftG, .hex, on: &calc)
+        #expect(calc.pc == 2)
+        // ISZ makes it 1.6 again, and nothing is skipped.
+        press(.shiftG, .dec, on: &calc)
+        #expect(calc.pc == 2)
+        // From -0.4, ISZ leaves 0.6 and skips.
+        press(.dot, .d4, .chs, .sto, .sst, .shiftG, .dec, on: &calc)
+        #expect(calc.pc == 3)
+    }
+
+    @Test func aBitTestLineDoesNothingInFloatingPointMode() {
+        var calc = Calculator()
+        // 001 4, 002 B?, 003 8: keyed in as an integer program and run in Floating Point mode.
+        press(.shiftG, .rs, .d4, .shiftF, .d6, .d8, .shiftG, .rs, .shiftF, .rcl, .d2, on: &calc)
+        press(.gto, .dot, .d0, .d0, .d0, .rs, on: &calc)
+        #expect(calc.error == nil)
+        // B? did not even end the number being keyed in.
+        #expect(calc.lcd.text == "48.00")
+    }
+
+    @Test func aSteppedDigitLineCarriesOnTheNumberBeingKeyedIn() {
+        var calc = Calculator()
+        threeLines(into: &calc)
+        press(.d9, .sst, on: &calc)
+        #expect(calc.lcd.text == "91 h")
+        #expect(calc.pc == 2)
+    }
+}
+
 /// A key pressed while a program runs stops it between two lines, and R/S carries on
 /// from there as if it had never stopped.
 struct StoppedWhileRunningTests {

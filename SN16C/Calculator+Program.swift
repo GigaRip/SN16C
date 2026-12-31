@@ -112,13 +112,35 @@ extension Calculator {
         }
     }
 
+    /// The largest digit the keys so far will take next, where they are the start of a
+    /// function that takes a digit and nothing else.
+    private static func digitLimit(ofKeys keys: [Key]) -> Int? {
+        switch keys {
+        case [.shiftG, .d4], [.shiftG, .d5], [.shiftG, .d6]: return 5
+        case [.shiftF, .enter]: return 7
+        case [.shiftF, .rcl]: return 9
+        default: return keys.count >= 2 && keys.count <= 4 && keys[0] == .gto && keys[1] == .dot ? 9 : nil
+        }
+    }
+
     mutating func programPress(_ key: Key) -> Bool {
         if key == .shiftF || key == .shiftG {
             // STO f I is the long form of STO I, so f leaves STO, RCL, GSB and GTO waiting.
             let waiting: [Key] = [.sto, .rcl, .gsb, .gto]
             let carries = key == .shiftF && entryKeys.count == 1 && waiting.contains(entryKeys[0])
+            digitLimitAfterF = key == .shiftF ? Self.digitLimit(ofKeys: entryKeys) : nil
             entryKeys = carries ? [entryKeys[0], key] : [key]
             prefix = key == .shiftF ? .f : .g
+            return true
+        }
+        let limit = digitLimitAfterF
+        digitLimitAfterF = nil
+        if let limit, let digit = key.digit, digit > limit {
+            // An f part-way through a function that takes a digit abandons the function,
+            // but a digit key too large for it is still Error 1.
+            entryKeys = []
+            prefix = .none
+            error = 1
             return true
         }
         if entryKeys.count == 2, entryKeys[1] == .shiftF {
@@ -220,6 +242,8 @@ extension Calculator {
             try execute(program[line - 1])
         } catch let failure as CalcError {
             error = failure.code
+            // As at the keyboard, most errors scroll the display back.
+            if !failure.keepsWindow { windowOffset = 0 }
         } catch {}
         if error != nil {
             // Stop on the line that failed so it can be inspected in Program mode.
@@ -231,12 +255,29 @@ extension Calculator {
         if !running, pc > program.count { pc = 0 }
     }
 
+    /// RTN: back to the line after the GSB. With nothing to return to, the program stops at
+    /// line 000. A GSB on the last line returns to the end of memory, which is a return
+    /// again at once, whether the program is running or being stepped.
     mutating func returnFromSubroutine() {
-        if let line = returnStack.popLast() {
-            pc = line
+        while let line = returnStack.popLast() {
+            if line <= program.count {
+                pc = line
+                return
+            }
+        }
+        pc = 0
+        running = false
+    }
+
+    /// Passes over the next line, as a test that fails does, from the keyboard as in a
+    /// program. The end of memory counts as a line: a skip from the last line stops there,
+    /// and a skip of the end of memory itself carries on from line 001.
+    mutating func skipLine(_ inProgram: Bool) {
+        if pc == 0 || pc > program.count {
+            pc = program.isEmpty ? 0 : 1
         } else {
-            pc = 0
-            running = false
+            pc += 1
+            if !inProgram, pc > program.count { pc = 0 }
         }
     }
 
@@ -246,48 +287,52 @@ extension Calculator {
 
         switch (keys[0], second) {
         case (.rs, _):
-            // R/S ends a number being keyed in and leaves stack lift as it was.
+            // R/S ends a number being keyed in and leaves stack lift, and a scrolled
+            // display, as they were.
             entering = false
-            windowOffset = 0
             running = false
         case (.gto, let target?):
             guard let label = try labelNumber(for: target) else { return }
-            finish()
-            pc = try findLabel(label, from: pc)
+            // A label that is not there leaves stack lift as it was.
+            let line = try findLabel(label, from: pc)
+            finishKeepingWindow()
+            pc = line
         case (.gsb, let target?):
             guard let label = try labelNumber(for: target) else { return }
-            guard returnStack.count < 4 else { throw CalcError(code: 5, keepsWindow: true) }
-            finish()
+            // A label that is not there leaves stack lift as it was. A call one too deep
+            // does not: it ends the number being keyed in and enables stack lift first.
             let line = try findLabel(label, from: pc)
+            entering = false
+            liftEnabled = true
+            guard returnStack.count < 4 else { throw CalcError(code: 5, keepsWindow: true) }
             returnStack.append(pc)
             pc = line
         case (.shiftG, .gsb):  // RTN
-            finish()
+            finishKeepingWindow()
             returnFromSubroutine()
         case (.shiftG, .gto):  // LBL
-            finish()
+            finishKeepingWindow()
         case (.shiftG, .swap):  // PSE ends digit entry but leaves stack lift as it was
             entering = false
-            windowOffset = 0
             pausing = true
         case (.shiftG, .hex):  // DSZ
             finishKeepingWindow()
-            if try countIndex(by: -1) { pc += 1 }
+            if try countIndex(by: -1) { skipLine(true) }
         case (.shiftG, .dec):  // ISZ
             finishKeepingWindow()
-            if try countIndex(by: 1) { pc += 1 }
+            if try countIndex(by: 1) { skipLine(true) }
         case (.shiftG, .d6):  // F?
             finishKeepingWindow()
-            if let flag = keys.last?.digit, !flags[flag] { pc += 1 }
-        case (.shiftF, .d6):  // B?
+            if let flag = keys.last?.digit, !flags[flag] { skipLine(true) }
+        case (.shiftF, .d6) where !floatMode:  // B?, which does nothing in Floating Point mode
             let bit = try bitNumber()
             let isSet = y & (1 << bit) != 0
             lastX = x
             drop(result: y)
-            if !isSet { pc += 1 }
+            if !isSet { skipLine(true) }
         case (.shiftG, let test?) where Self.testKeys.contains(test):
-            finish()
-            if !(try comparison(test)) { pc += 1 }  // "do if true": skip the next line when false
+            finishKeepingWindow()
+            if !(try comparison(test)) { skipLine(true) }  // "do if true": skip the next line when false
         default:
             prefix = .none
             pending = .none
@@ -301,7 +346,7 @@ extension Calculator {
     private static let testKeys: Set<Key> = [.d1, .d2, .d3, .subtract, .d0, .dot, .chs, .add]
 
     /// The eight conditional tests: x≤y, x<0, x>y, x>0, x≠y, x≠0, x=y, x=0.
-    private func comparison(_ key: Key) throws -> Bool {
+    func comparison(_ key: Key) throws -> Bool {
         let againstY: Int  // sign of x − y
         let againstZero: Int  // sign of x
         if floatMode {
@@ -333,7 +378,8 @@ extension Calculator {
             let one = DecimalFloat(negative: delta < 0, mantissa: 1_000_000_000)
             let result = DecimalFloat.add(try floatValue(try indexWord()), one).value
             indexBits = UInt128(result.word)
-            return result.isZero
+            // In Floating Point mode the test is of the integer part alone.
+            return result.isZero || result.exponent < 0
         }
         // Counted across all 68 bits, so a loop doesn't wrap at the word size. The count is
         // plain binary arithmetic on the register: in 1's complement a carry or borrow

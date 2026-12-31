@@ -167,6 +167,10 @@ struct Calculator: Codable, Equatable {
         case step
         /// R/S or a GSB label: start the program.
         case run
+        /// SST at line 000 that took a return to line 000: move on to line 001.
+        case stepPastLineZero
+        /// R/S at line 000 that took a return to line 000: run from line 001.
+        case runPastLineZero
     }
 
     /// One program line: the keystrokes that make up a single instruction.
@@ -238,6 +242,9 @@ struct Calculator: Codable, Equatable {
     /// What the display shows only while a key is down.
     var transient: Transient?
     var heldAction: HeldAction?
+    /// The largest digit the function being keyed in takes, while an f pressed part-way
+    /// through it waits for its key.
+    var digitLimitAfterF: Int?
     var isOn = true
     /// Set by ON `.`: the decimal point shows as a comma and the digit separators as
     /// points. Optional, as `wakingWithOn` is, so that states saved before it existed
@@ -320,11 +327,18 @@ struct Calculator: Codable, Equatable {
             leaveEndOfMemory()
             step()
             // SST takes one line and stops, and a PSE that was stepped is over with it.
+            running = false
             pausing = false
             // Past the last line is the end of memory, which is line 000.
             if pc > program.count { pc = 0 }
         case .run:
             leaveEndOfMemory()
+            running = true
+        case .stepPastLineZero:
+            // Passing line 000 is the whole of the step.
+            pc = program.isEmpty ? 0 : 1
+        case .runPastLineZero:
+            pc = 0
             running = true
         case nil: break
         }
@@ -338,6 +352,19 @@ struct Calculator: Codable, Equatable {
         guard pc == 0 || pc > program.count else { return }
         entering = false
         pc = returnStack.popLast() ?? 0
+        if pc > program.count { pc = 0 }
+    }
+
+    /// SST or R/S going down at line 000 while the return on top is one a GSB on the last
+    /// line left. That is a return to line 000 itself, and the key takes it as it goes
+    /// down: the display shows line 000, and letting go carries on from line 001. Returns
+    /// true when that return has been taken.
+    private mutating func takeReturnToLineZero() -> Bool {
+        guard pc == 0 || pc > program.count, let pending = returnStack.last, pending > program.count else { return false }
+        returnStack.removeLast()
+        entering = false
+        pc = 0
+        return true
     }
 
     /// The key goes down. Returns false if the key did nothing
@@ -396,6 +423,17 @@ struct Calculator: Codable, Equatable {
         return programMode ? programPress(key) : keyboard(key)
     }
 
+    /// The largest digit a function part-way through its keys will take, for those that
+    /// take a digit and nothing else.
+    static func digitLimit(of pending: Pending) -> Int? {
+        switch pending {
+        case .setFlag, .clearFlag, .testFlag: 5
+        case .window, .ignoredDigit: 7
+        case .float, .gotoLine: 9
+        default: nil
+        }
+    }
+
     /// The functions that can be followed by I, with or without f before it.
     static let takesIndex: Set<Pending> = [.sto, .rcl, .gsb, .gto]
 
@@ -405,6 +443,7 @@ struct Calculator: Codable, Equatable {
         if key == .shiftF || key == .shiftG {
             // STO f I is the long form of STO I, so f leaves STO, RCL, GSB and GTO waiting.
             let carries = key == .shiftF && prefix == .none && Self.takesIndex.contains(pending)
+            digitLimitAfterF = key == .shiftF && prefix == .none ? Self.digitLimit(of: pending) : nil
             prefix = key == .shiftF ? .f : .g
             if !carries { pending = .none }
             return true
@@ -414,8 +453,15 @@ struct Calculator: Codable, Equatable {
         prefix = .none
         let pend = pending
         pending = .none
+        let limit = digitLimitAfterF
+        digitLimitAfterF = nil
 
         do {
+            // An f part-way through a function that takes a digit abandons the function,
+            // but a digit key too large for it is still Error 1.
+            if shift == .f, let limit, let digit = key.digit, digit > limit {
+                throw CalcError(code: 1, keepsWindow: true)
+            }
             // After f, only I completes the function, or (i) after STO and RCL.
             let longForm = shift == .f && (key == .sst || (key == .rs && (pend == .sto || pend == .rcl)))
             if shift == .none || longForm, pend != .none, try resolve(pend, key) {
@@ -512,6 +558,7 @@ struct Calculator: Codable, Equatable {
             guard d <= 5 else { throw CalcError(code: 1, keepsWindow: true) }
             if pend == .setFlag { flags[d] = true }
             if pend == .clearFlag { flags[d] = false }
+            if pend == .testFlag, !flags[d] { skipLine(false) }
             liftEnabled = true  // like any function that is not CLx or ENTER
             return true
         case .gsb, .gto:
@@ -612,11 +659,21 @@ struct Calculator: Codable, Equatable {
         case .gto: pending = .gto
         case .rs:  // shows where it will start while held, and runs on release
             entering = false  // stack lift stays as it was
-            transient = .line(nextLine)
-            heldAction = .run
+            if takeReturnToLineZero() {
+                transient = .line(0)
+                heldAction = .runPastLineZero
+            } else {
+                transient = .line(nextLine)
+                heldAction = .run
+            }
         case .sst:  // shows the line while held, and executes it on release
-            transient = .line(nextLine)
-            heldAction = .step
+            if takeReturnToLineZero() {
+                transient = .line(0)
+                heldAction = .stepPastLineZero
+            } else {
+                transient = .line(nextLine)
+                heldAction = .step
+            }
         default: return false  // "." outside Floating Point mode
         }
         return true
@@ -670,10 +727,12 @@ struct Calculator: Codable, Equatable {
         case .bin: show(.bin)
         case .d4: try bitOp(set: true)
         case .d5: try bitOp(set: false)
-        case .d6:  // B? — a program conditional; from the keyboard it only consumes the bit number
-            _ = try bitNumber()
+        case .d6:  // B?, which passes over a program line when the bit is clear
+            let bit = try bitNumber()
+            let isSet = y & (1 << bit) != 0
             lastX = x
             drop(result: y)
+            if !isSet { skipLine(false) }
         case .rollDown:  // CLEAR PRGM — in Run mode this only returns to the top of memory
             pc = 0
             returnStack = []
@@ -784,18 +843,19 @@ struct Calculator: Codable, Equatable {
         case .rcl:  // > scrolls on even past the last digit, leaving the display empty
             windowOffset = min(windowOffset + 1, 255)
         case .d1, .d2, .d3, .subtract, .d0, .dot, .chs, .add:
-            // Conditional tests have no effect outside a program, except to enable stack lift.
+            // A test that fails passes over a program line, from the keyboard as in a program.
             liftEnabled = true
+            if !(try comparison(key)) { skipLine(false) }
         case .gsb:  // RTN
             pc = 0
             returnStack = []
             liftEnabled = true
         case .gto: pending = .label  // LBL
         case .hex:  // DSZ
-            _ = try countIndex(by: -1)
+            if try countIndex(by: -1) { skipLine(false) }
             liftEnabled = true
         case .dec:  // ISZ
-            _ = try countIndex(by: 1)
+            if try countIndex(by: 1) { skipLine(false) }
             liftEnabled = true
         case .rs:  // P/R
             programMode = true
@@ -826,9 +886,10 @@ struct Calculator: Codable, Equatable {
 
     /// The line that will execute next. Line 000 is the end of memory as well as its top:
     /// from there it is the line a pending return goes back to, or line 001 if there is one.
+    /// A return to the end of memory shows as line 000.
     var nextLine: Int {
         guard pc == 0 || pc > program.count else { return pc }
-        if let pending = returnStack.last { return pending }
+        if let pending = returnStack.last { return pending > program.count ? 0 : pending }
         return program.isEmpty ? 0 : 1
     }
 

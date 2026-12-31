@@ -90,10 +90,16 @@ the display is compared position for position after every key: 54,600 sequences,
 
 The two agree on all but the cases listed below. Of these sequences, 3,204 are
 recorded in `SN16CTests/Fixtures`, along with 1,551 more written by hand to cover
-behaviour that was checked on a real HP-16C. A further 581, on stepping through a
-program, the end of program memory, pending subroutine returns, the long forms such as
-STO f I, and BSP after a half-keyed function, were compared with the simulated firmware
-only. All 5,336 are replayed on every test run, with no need for the firmware.
+behaviour that was checked on a real HP-16C. A further 1,236, on stepping through a
+program, the end of program memory, pending subroutine returns, tests keyed by hand,
+the long forms such as STO f I, f and BSP after a half-keyed function, and a scrolled
+display around a program, were compared with the simulated firmware only. All 5,991
+are replayed on every test run, with no need for the firmware.
+
+Stepping, subroutine returns, the last line of memory, calls nested too deep, tests
+keyed by hand, half-keyed functions, errors in a program and keys picked at random
+around a program were compared on 35,922 more sequences, 1,445,757 key presses. They
+agree on all but the one case listed below.
 
 Every worked example in the *HP-16C Computer Scientist Owner's Handbook* is a test as
 well (`SN16CTests/OwnersHandbookTests.swift`), kept in the handbook's order: Parts I
@@ -116,6 +122,11 @@ and the two stop before the same program lines.
   rounded. The real machine's is occasionally one off in the last bit, in roughly one
   conversion in a thousand, when the exact value falls very close to a rounding boundary.
   This is deliberate: SN-16C gives the correct result and will keep doing so.
+- **g after GTO . and two digits.** With two digits of a line number keyed in, g and
+  then a digit key (other than 4, 5 and 6) or GSB leaves the real machine with g lit
+  and nothing done, and the key after that does something that depends on both keys.
+  SN-16C runs the g function and abandons the GTO, as the real machine does when one
+  digit or none has been keyed in.
 - **ON.** The ON key blanks the display. Of the ON-key combinations, ON `.` is
   implemented, and ON `×` shows what the self-test ends on, every segment and annunciator
   lit, without testing anything; the others (memory reset, the keyboard test) are not.
