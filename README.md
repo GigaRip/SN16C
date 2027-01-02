@@ -50,7 +50,8 @@ Keys can be held down, and holding matters as it does on the real machine:
 The window has no title bar:
 
 - **Move it** by dragging the case.
-- **Right-click** the case for About, Hide, Key Click and Quit. Key Click gives each key press a click; it is off until you turn it on.
+- **Right-click** the case for About, Hide, Key Click, Size and Quit. Key Click gives each key press a click; it is off until you turn it on.
+- **Resize it** from the View menu, or from Size in the right-click menu. Actual Size (Cmd-0) makes the calculator as wide on the screen as a real HP-16C is on the desk, 128 mm, going by the physical size the display reports. The other sizes run from 50% to 300% of that, and Larger (Cmd-+) and Smaller (Cmd--) step through them. A size is a physical one, so the calculator stays that size when it moves to a display with larger or smaller points. Sizes too large for the display are dimmed. The calculator starts at Actual Size.
 - **Quit** with Cmd-Q or Cmd-W.
 - **Turn it over** by clicking the `sn` badge to see the quick-reference label on the back. Click the back to turn it face up.
 
@@ -146,7 +147,8 @@ and the two stop before the same program lines.
 | `SN16C/LCDView.swift` | The seven-segment display |
 | `SN16C/BackView.swift` | The label on the back |
 | `SN16C/KeySound.swift` | The synthesised key click |
-| `SN16C/WindowShadow.swift`, `KeyableWindow.swift` | The borderless window's shadow, and letting it take key presses |
+| `SN16C/FaceSize.swift` | The size setting: Actual Size from the display's physical size, and the Size menu |
+| `SN16C/WindowShadow.swift`, `KeyableWindow.swift` | The borderless window's shadow, keeping it in place as it changes size, and letting it take key presses |
 | `SN16CTests/` | Engine tests, including worked examples from the handbook |
 | `SN16C/CheckForUpdatesView.swift` | The Check for Updates menu item, backed by Sparkle |
 | `release.sh` | Builds, signs, notarizes and publishes a release |
